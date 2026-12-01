@@ -1,6 +1,6 @@
 # ADR 028 — Stored Program Day
 
-> Status: **Accepted** · Date: 2026-11-23
+> Status: **Accepted** · Date: 2026-11-23 · Assignment link amended 2026-12-01 by [ADR 029](029-same-lineage-relink.md)
 
 ## Context
 
@@ -56,3 +56,5 @@ so live sessions never advanced the program at all.
 - Older linked sessions keep their counted day. A session logged after a
   stored one follows the stored day, not the count.
 - Live web sessions now advance the program, which they did not before.
+- A same-lineage replacement moves the linked workouts onto the new
+  assignment first (ADR 029). `slotFor` still reads one `assignment_id`.

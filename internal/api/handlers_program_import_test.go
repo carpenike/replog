@@ -265,7 +265,9 @@ func TestCoachProgram_Day1RoundTrip(t *testing.T) {
 	requireStatus(t, rr, http.StatusOK)
 	var week CoachWeekResponse
 	decodeJSON(t, rr, &week)
-	if len(week.Days) != 3 || week.Timezone != "America/New_York" {
+	// Days before the assignment starts are not planned (ADR 028). On a
+	// Tuesday the next Mon/Wed/Fri is Wednesday, so that Monday is absent.
+	if len(week.Days) != scheduledOnOrAfter(weekStart, target) || week.Timezone != "America/New_York" {
 		t.Fatalf("week = %+v", week)
 	}
 	for _, day := range week.Days {
@@ -510,6 +512,25 @@ func findLine(t *testing.T, day *CoachDayResponse, name string) CoachLineRespons
 	}
 	t.Fatalf("missing %s", name)
 	return CoachLineResponse{}
+}
+
+func scheduledOnOrAfter(weekStart, start string) int {
+	monday, err := time.Parse("2006-01-02", weekStart)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for i := 0; i < 7; i++ {
+		day := monday.AddDate(0, 0, i)
+		iso := int(day.Weekday())
+		if iso == 0 {
+			iso = 7
+		}
+		if (iso == 1 || iso == 3 || iso == 5) && day.Format("2006-01-02") >= start {
+			n++
+		}
+	}
+	return n
 }
 
 func nextTrainingWeek(t *testing.T) (target, weekStart, today string) {

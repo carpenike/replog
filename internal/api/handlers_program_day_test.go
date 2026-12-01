@@ -341,6 +341,11 @@ func TestCreateWorkout_StoresProgramDay(t *testing.T) {
 
 func TestGetPrescription_ChosenDay(t *testing.T) {
 	fx := newRyanFixture(t)
+	// The fixture is Mon/Wed/Fri. A catch-all covers the weekday this test
+	// runs on, so the default read is not an empty rest day.
+	if _, err := fx.env.DB.Exec(`UPDATE athlete_programs SET schedule = NULL WHERE id = ?`, fx.program.ID); err != nil {
+		t.Fatal(err)
+	}
 	path := fmt.Sprintf("/api/athletes/%d/prescription", fx.athlete.ID)
 	rr := fx.env.serveBearer(t, "GET", path, fx.token, nil, nil)
 	requireStatus(t, rr, http.StatusOK)

@@ -26,7 +26,7 @@ These were resolved interactively before schema design:
 
 10. **Three-tier access control: admin, coach, athlete.** Admins see and manage all athletes and users. Coaches see only athletes assigned to them (`coach_id`). Non-coach users (athletes) are linked to exactly one athlete and can only view/log/edit their own workouts. Roles overlap — an admin can also be a coach, and an athlete can also be a coach. The `is_admin` and `is_coach` flags on the users table control permissions.
 
-11. **Program templates are separate from the logbook.** The app's core is a logbook — it records what happened. Program templates layer on a prescription engine: coaches define templates (weeks × days × prescribed sets with percentages), assign them to athletes, and the app calculates today's target weights from training maxes. Each athlete can have one active primary program and any number of active supplemental programs, each with a day-of-week schedule. Position advances independently per program by counting completed workouts with the matching `assignment_id`. Cycles repeat automatically when all weeks × days are exhausted.
+11. **Program templates are separate from the logbook.** The app's core is a logbook — it records what happened. Program templates layer on a prescription engine: coaches define templates (weeks × days × prescribed sets with percentages), assign them to athletes, and the app calculates today's target weights from training maxes. Each athlete can have one active primary program and any number of active supplemental programs, each with a day-of-week schedule. Position advances independently per program by counting completed workouts with the matching `assignment_id`. Replacing that assignment with a new version of the same lineage moves those workouts onto the new row (ADR 029). Cycles repeat automatically when all weeks × days are exhausted.
 
 12. **Foreign key delete behaviors are intentional.** Deleting an athlete cascades to their workouts, assignments, and training maxes. Deleting a user only unlinks their athlete profile (`SET NULL`). Deleting an exercise is restricted (`RESTRICT`) if it has been logged in any workout — prevents orphaned history.
 
@@ -892,7 +892,7 @@ erDiagram
 - Partial unique index enforces one active primary program per athlete: `WHERE active = 1 AND role = 'primary'`.
 - Schedule conflicts are validated at assignment time — no two active programs may claim the same weekday.
 - Deactivation sets `active = 0`; reassignment creates a new row.
-- `start_date` is the reference point for program position. Position advances by counting completed workouts with matching `assignment_id` on the `workouts` table.
+- `start_date` is the reference point for which dates the assignment covers. Position advances by counting completed workouts with matching `assignment_id` on the `workouts` table (ADR 028). When a new version of the same lineage replaces the active assignment, those workouts are relinked to the new row in that transaction (ADR 029). A different lineage does not relink them.
 - `goal` holds a cycle-specific training goal ("increase squat TM by 10 lbs"). Nullable.
 - Program cycles repeat automatically when all weeks × days are exhausted.
 
@@ -2117,6 +2117,25 @@ Index: `idx_set_video_shares_video (video_id)`.
 - Deleting or replacing the clip deletes its `workout_set_videos` row, and
   the cascade removes every link to it. `REPLOG_VIDEO_SHARING_DISABLED`
   turns all links off without touching rows.
+
+## Confirm grants (ADR 030, migration `0029`)
+
+### `confirm_grants`
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `token_hash` | TEXT | PRIMARY KEY, SHA-256 hex of the preview token |
+| `kind` | TEXT | NOT NULL, CHECK `program_import` or `session_backfill` |
+| `user_id` | INTEGER | NOT NULL, FK → users(id) ON DELETE CASCADE |
+| `athlete_id` | INTEGER | NOT NULL, FK → athletes(id) ON DELETE CASCADE |
+| `payload` | TEXT | NOT NULL, JSON of the previewed program or backfill plan |
+| `expires_at` | TEXT | NOT NULL, UTC RFC3339 |
+| `created_at` | DATETIME | NOT NULL DEFAULT CURRENT_TIMESTAMP |
+
+Index: `idx_confirm_grants_expires (expires_at)`.
+
+- Program-import and session-backfill preview tokens. The plaintext is returned once and is not stored. Confirm deletes the matching row. A mismatch of user, athlete, or kind leaves the row. Expired rows are deleted on use and when a new grant is saved.
+- Session-note and exercise alias/rename tokens are still process-local.
 
 ## Future Considerations (v2+)
 

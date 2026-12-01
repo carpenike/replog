@@ -1,6 +1,6 @@
 # ADR 027 — Session Backfill
 
-> Status: **Accepted** · Date: 2026-11-22
+> Status: **Accepted** · Date: 2026-11-22 · Token storage amended 2026-12-01 by [ADR 030](030-confirm-grants.md)
 
 ## Context
 
@@ -53,8 +53,9 @@ atomic, and does not check the program link or a duplicate date.
 - Unknown exercise ids are listed (`unknown_exercise`) and no token is
   issued.
 - Confirm takes `preview_token` and `confirm: true`. The token is bound to
-  the user and athlete, is hashed in memory, lasts 15 minutes, and is
-  deleted on first use, so a replay is refused and cannot write twice.
+  the user and athlete, lasts 15 minutes, and is deleted on first use, so
+  a replay is refused and cannot write twice. ADR 030 stores the hash in
+  `confirm_grants` instead of process memory.
   Confirm writes the workout (with the assignment link) and every set in
   one transaction; any failure writes nothing. It then records the same
   auto-approved review a set logged through the API gets.

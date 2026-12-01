@@ -1,13 +1,13 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/carpenike/replog/internal/models"
@@ -124,60 +124,26 @@ type CoachBackfillConfirmResponse struct {
 	WarmupSets      int    `json:"warmup_sets"`
 }
 
-type backfillGrant struct {
-	userID    int64
-	athleteID int64
-	plan      *models.BackfillPlan
-	expires   time.Time
-}
-
-type backfillGrantStore struct {
-	mu     sync.Mutex
-	byHash map[string]backfillGrant
-}
-
-func (h *Handlers) backfillGrants() *backfillGrantStore {
-	h.backfillGrantOnce.Do(func() {
-		h.backfillGrantStore = &backfillGrantStore{byHash: map[string]backfillGrant{}}
-	})
-	return h.backfillGrantStore
-}
-
-func (h *Handlers) issueBackfillGrant(g backfillGrant, now time.Time) (string, time.Time, error) {
+func (h *Handlers) issueBackfillGrant(ctx context.Context, userID, athleteID int64, plan *models.BackfillPlan, now time.Time) (string, time.Time, error) {
 	token, key, err := models.NewConfirmToken(backfillConfirmPrefix)
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	g.expires = now.Add(programConfirmTTL)
-	store := h.backfillGrants()
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	for k, old := range store.byHash {
-		if !old.expires.After(now) {
-			delete(store.byHash, k)
-		}
+	expires := now.Add(programConfirmTTL)
+	if err := models.SaveConfirmGrant(ctx, h.DB, models.ConfirmGrantSessionBackfill, userID, athleteID, key, plan, expires); err != nil {
+		return "", time.Time{}, err
 	}
-	store.byHash[key] = g
-	return token, g.expires, nil
+	return token, expires, nil
 }
 
-// consumeBackfillGrant removes the token on any matching use, so it can
-// never write twice.
-func (h *Handlers) consumeBackfillGrant(userID, athleteID int64, token string, now time.Time) (backfillGrant, bool) {
-	key := models.HashConfirmToken(token)
-	store := h.backfillGrants()
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	g, ok := store.byHash[key]
-	if !ok || !g.expires.After(now) {
-		delete(store.byHash, key)
-		return backfillGrant{}, false
+// consumeBackfillGrant removes the token on a matching use, so it can
+// never write twice. A token for another athlete is left in place.
+func (h *Handlers) consumeBackfillGrant(ctx context.Context, userID, athleteID int64, token string, now time.Time) (*models.BackfillPlan, bool, error) {
+	plan, status, err := models.ConsumeConfirmGrant[models.BackfillPlan](ctx, h.DB, models.ConfirmGrantSessionBackfill, userID, athleteID, token, now)
+	if err != nil || status != models.ConfirmGrantOK {
+		return nil, false, err
 	}
-	if g.userID != userID || g.athleteID != athleteID {
-		return backfillGrant{}, false
-	}
-	delete(store.byHash, key)
-	return g, true
+	return &plan, true, nil
 }
 
 var backfillPreviewKeys = map[string]struct{}{
@@ -276,7 +242,7 @@ func (h *Handlers) PreviewCoachBackfill(w http.ResponseWriter, r *http.Request) 
 	}
 	resp := backfillPreviewResponse(plan)
 	if plan.CanConfirm() {
-		token, expires, err := h.issueBackfillGrant(backfillGrant{userID: user.ID, athleteID: athlete.ID, plan: plan}, time.Now())
+		token, expires, err := h.issueBackfillGrant(r.Context(), user.ID, athlete.ID, plan, time.Now())
 		if err != nil {
 			log.Printf("api: backfill token: %v", err)
 			WriteError(w, http.StatusInternalServerError, "failed to preview the backfill")
@@ -367,12 +333,16 @@ func (h *Handlers) ConfirmCoachBackfill(w http.ResponseWriter, r *http.Request) 
 		WriteValidationError(w, "confirm", "must be true")
 		return
 	}
-	grant, ok := h.consumeBackfillGrant(user.ID, athlete.ID, req.PreviewToken, time.Now())
-	if !ok {
+	plan, ok, err := h.consumeBackfillGrant(r.Context(), user.ID, athlete.ID, req.PreviewToken, time.Now())
+	if err != nil {
+		log.Printf("api: consume backfill grant for athlete %d: %v", athlete.ID, err)
+		WriteError(w, http.StatusInternalServerError, "failed to write the backfill")
+		return
+	}
+	if !ok || plan == nil {
 		WriteValidationError(w, "preview_token", "is invalid, used, or expired")
 		return
 	}
-	plan := grant.plan
 	sessionID, err := models.ApplyBackfill(r.Context(), h.DB, plan)
 	if err != nil {
 		writeBackfillError(w, "write the backfill", err)
