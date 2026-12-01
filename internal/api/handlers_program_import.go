@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log"
@@ -8,7 +9,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/carpenike/replog/internal/middleware"
@@ -376,7 +376,7 @@ func (h *Handlers) PreviewCoachProgram(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusInternalServerError, "failed to preview the program")
 		return
 	}
-	token, expires, err := h.issueProgramGrant(user.ID, athlete.ID, program, time.Now())
+	token, expires, err := h.issueProgramGrant(r.Context(), user.ID, athlete.ID, program, time.Now())
 	if err != nil {
 		log.Printf("api: preview program token athlete %d: %v", athlete.ID, err)
 		WriteError(w, http.StatusInternalServerError, "failed to preview the program")
@@ -461,7 +461,12 @@ func (h *Handlers) ImportCoachProgram(w http.ResponseWriter, r *http.Request) {
 		WriteValidationError(w, "confirm", "must be true")
 		return
 	}
-	program, result := h.consumeProgramGrant(user.ID, athlete.ID, req.PreviewToken, time.Now())
+	program, result, err := h.consumeProgramGrant(r.Context(), user.ID, athlete.ID, req.PreviewToken, time.Now())
+	if err != nil {
+		log.Printf("api: consume program grant for athlete %d: %v", athlete.ID, err)
+		WriteError(w, http.StatusInternalServerError, "failed to import program")
+		return
+	}
 	if result != noteGrantOK {
 		WriteValidationError(w, "preview_token", "is invalid or expired")
 		return
@@ -986,51 +991,29 @@ func readObject(r *http.Request) (json.RawMessage, error) {
 	return raw, nil
 }
 
-type programGrant struct {
-	userID    int64
-	athleteID int64
-	program   models.CoachProgram
-	expires   time.Time
-}
-
-type programGrantStore struct {
-	mu     sync.Mutex
-	byHash map[string]programGrant
-}
-
-func (h *Handlers) programGrants() *programGrantStore {
-	h.programGrantOnce.Do(func() {
-		h.programGrantStore = &programGrantStore{byHash: map[string]programGrant{}}
-	})
-	return h.programGrantStore
-}
-
-func (h *Handlers) issueProgramGrant(userID, athleteID int64, program models.CoachProgram, now time.Time) (string, time.Time, error) {
+func (h *Handlers) issueProgramGrant(ctx context.Context, userID, athleteID int64, program models.CoachProgram, now time.Time) (string, time.Time, error) {
 	token, key, err := models.NewConfirmToken(programConfirmPrefix)
 	if err != nil {
 		return "", time.Time{}, err
 	}
 	expires := now.Add(programConfirmTTL)
-	store := h.programGrants()
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	store.byHash[key] = programGrant{userID: userID, athleteID: athleteID, program: program, expires: expires}
+	if err := models.SaveConfirmGrant(ctx, h.DB, models.ConfirmGrantProgramImport, userID, athleteID, key, program, expires); err != nil {
+		return "", time.Time{}, err
+	}
 	return token, expires, nil
 }
 
-func (h *Handlers) consumeProgramGrant(userID, athleteID int64, token string, now time.Time) (models.CoachProgram, noteGrantResult) {
-	key := models.HashConfirmToken(token)
-	store := h.programGrants()
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	grant, ok := store.byHash[key]
-	if !ok || !grant.expires.After(now) {
-		delete(store.byHash, key)
-		return models.CoachProgram{}, noteGrantMissing
+func (h *Handlers) consumeProgramGrant(ctx context.Context, userID, athleteID int64, token string, now time.Time) (models.CoachProgram, noteGrantResult, error) {
+	program, status, err := models.ConsumeConfirmGrant[models.CoachProgram](ctx, h.DB, models.ConfirmGrantProgramImport, userID, athleteID, token, now)
+	if err != nil {
+		return models.CoachProgram{}, noteGrantMissing, err
 	}
-	if grant.userID != userID || grant.athleteID != athleteID {
-		return models.CoachProgram{}, noteGrantMismatch
+	switch status {
+	case models.ConfirmGrantOK:
+		return program, noteGrantOK, nil
+	case models.ConfirmGrantMismatch:
+		return models.CoachProgram{}, noteGrantMismatch, nil
+	default:
+		return models.CoachProgram{}, noteGrantMissing, nil
 	}
-	delete(store.byHash, key)
-	return grant.program, noteGrantOK
 }

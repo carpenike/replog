@@ -32,3 +32,5 @@ Architecture Decision Records for RepLog.
 | [026](026-exercise-aliases.md) | Exercise Aliases and Matching | Accepted | 2026-11-22 |
 | [027](027-session-backfill.md) | Session Backfill | Accepted | 2026-11-22 |
 | [028](028-stored-program-day.md) | Stored Program Day | Accepted | 2026-11-23 |
+| [029](029-same-lineage-relink.md) | Same-lineage replacement keeps program position | Accepted | 2026-12-01 |
+| [030](030-confirm-grants.md) | Confirm grants stored in SQLite | Accepted | 2026-12-01 |

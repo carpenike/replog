@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -171,8 +172,12 @@ func validateScheduleConflict(ctx context.Context, db *sql.DB, athleteID int64, 
 }
 
 // ReplaceProgram atomically deactivates active assignments in the requested
-// role and creates the replacement. Validation runs before the transaction so
-// a malformed request can never strand an athlete without their current plan.
+// role and creates the replacement. When the replacement is another version
+// of the same lineage, workouts linked to the replaced assignment move to
+// the new row in the same transaction (ADR 029), so position keeps counting
+// those sessions. A different lineage leaves them where they are and starts
+// at week 1 day 1. Validation runs before the transaction so a malformed
+// request can never strand an athlete without their current plan.
 func ReplaceProgram(ctx context.Context, db *sql.DB, athleteID, templateID int64, startDate, notes, goal, role, schedule string) (*AthleteProgram, error) {
 	if role == "" {
 		role = "primary"
@@ -190,6 +195,13 @@ func ReplaceProgram(ctx context.Context, db *sql.DB, athleteID, templateID int64
 		return nil, fmt.Errorf("models: replace program begin tx: %w", err)
 	}
 	defer tx.Rollback()
+
+	// Captured before deactivation. A different lineage returns none, so
+	// its sessions stay on the old assignment.
+	relinkFrom, err := sameLineageAssignmentIDs(ctx, tx, athleteID, templateID, role)
+	if err != nil {
+		return nil, err
+	}
 
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE athlete_programs
@@ -231,6 +243,9 @@ func ReplaceProgram(ctx context.Context, db *sql.DB, athleteID, templateID int64
 		}
 		return nil, fmt.Errorf("models: replace program for athlete %d: %w", athleteID, err)
 	}
+	if err := relinkWorkouts(ctx, tx, athleteID, id, relinkFrom); err != nil {
+		return nil, err
+	}
 
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("models: replace program commit: %w", err)
@@ -271,6 +286,64 @@ func validateScheduleConflictInTx(ctx context.Context, tx *sql.Tx, athleteID int
 	}
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("models: iterate active schedules: %w", err)
+	}
+	return nil
+}
+
+// sameLineageAssignmentIDs lists active assignments in role whose template
+// shares a lineage with templateID. A different lineage returns none.
+func sameLineageAssignmentIDs(ctx context.Context, q queryer, athleteID, templateID int64, role string) ([]int64, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT ap.id
+		  FROM athlete_programs ap
+		  JOIN program_templates cur ON cur.id = ap.template_id
+		  JOIN program_templates nxt ON nxt.id = ?
+		 WHERE ap.athlete_id = ?
+		   AND ap.active = 1
+		   AND ap.role = ?
+		   AND COALESCE(cur.lineage_id, cur.id) = COALESCE(nxt.lineage_id, nxt.id)
+		 ORDER BY ap.id`,
+		templateID, athleteID, role,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("models: same-lineage assignments for athlete %d: %w", athleteID, err)
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("models: scan same-lineage assignment: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("models: same-lineage assignment rows: %w", err)
+	}
+	return ids, nil
+}
+
+// relinkWorkouts moves sessions from the replaced same-lineage assignments
+// onto the new assignment. program_week and program_day stay as logged.
+func relinkWorkouts(ctx context.Context, tx *sql.Tx, athleteID, newAssignmentID int64, from []int64) error {
+	if len(from) == 0 {
+		return nil
+	}
+	args := make([]any, 0, 2+len(from))
+	args = append(args, newAssignmentID, athleteID)
+	var placeholders strings.Builder
+	for i, id := range from {
+		if i > 0 {
+			placeholders.WriteByte(',')
+		}
+		placeholders.WriteByte('?')
+		args = append(args, id)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE workouts SET assignment_id = ? WHERE athlete_id = ? AND assignment_id IN (`+placeholders.String()+`)`,
+		args...,
+	); err != nil {
+		return fmt.Errorf("models: relink workouts to assignment %d: %w", newAssignmentID, err)
 	}
 	return nil
 }

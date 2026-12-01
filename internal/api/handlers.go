@@ -73,17 +73,11 @@ type Handlers struct {
 	noteGrantOnce  sync.Once
 	noteGrantStore *noteGrantStore
 
-	// programGrants holds one-time coach-program import tokens.
-	programGrantOnce  sync.Once
-	programGrantStore *programGrantStore
-
 	// exerciseGrants holds one-time coach exercise alias and rename tokens.
+	// They are process-local, like note grants. Program-import and session
+	// backfill grants are rows in confirm_grants (ADR 030).
 	exerciseGrantOnce  sync.Once
 	exerciseGrantStore *exerciseGrantStore
-
-	// backfillGrants holds one-time session backfill tokens.
-	backfillGrantOnce  sync.Once
-	backfillGrantStore *backfillGrantStore
 }
 
 // llmProvider returns the configured LLM provider, falling back to the

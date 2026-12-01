@@ -1,6 +1,6 @@
 # ADR 024 — Coach Program Import
 
-> Status: **Accepted** · Date: 2026-11-22
+> Status: **Accepted** · Date: 2026-11-22 · Preview token storage amended 2026-12-01 by [ADR 030](030-confirm-grants.md)
 
 ## Context
 
