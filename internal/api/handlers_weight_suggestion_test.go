@@ -111,4 +111,28 @@ func TestPrescriptionWeightSuggestion(t *testing.T) {
 			t.Fatalf("got %+v", got)
 		}
 	})
+
+	t.Run("the coach's next session carries the same suggestion", func(t *testing.T) {
+		env, coach, athlete, ap, lift := setup(t, rule)
+		logDay(t, env, ap, lift, 10, 1, 1, 110, 8, 8, 8)
+		logDay(t, env, ap, lift, 7, 1, 2, 88, 10, 9, 8)
+		rr := env.serveBearer(t, "GET", fmt.Sprintf("/api/athletes/%d/coach/position", athlete.ID), env.coachServiceToken(t, coach.ID), "", nil)
+		requireStatus(t, rr, http.StatusOK)
+		var pos CoachPositionResponse
+		decodeJSON(t, rr, &pos)
+		if pos.NextSession == nil || len(pos.NextSession.Exercises) != 1 {
+			t.Fatalf("next = %+v", pos.NextSession)
+		}
+		ex := pos.NextSession.Exercises[0]
+		s := ex.Suggestion
+		if s == nil || s.Load.Value == nil || *s.Load.Value != 115.7 || s.Load.Unit != "lb" ||
+			s.Action != models.SuggestAddWeight || s.LastLoad.Value == nil || *s.LastLoad.Value != 110 {
+			t.Fatalf("suggestion = %+v", s)
+		}
+		for _, set := range ex.Sets {
+			if set.Load.Value != nil {
+				t.Fatalf("a suggestion became a prescribed load: %+v", set)
+			}
+		}
+	})
 }

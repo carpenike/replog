@@ -166,6 +166,22 @@ type CoachTargetExerciseResponse struct {
 	Name         string                   `json:"name"`
 	Sets         []CoachTargetSetResponse `json:"sets"`
 	Prescription *CoachLineResponse       `json:"prescription,omitempty"`
+	// Suggestion is advice worked out from the last session. It is not a
+	// prescribed load, so set loads stay null (ADR 032).
+	Suggestion *CoachWeightSuggestionResponse `json:"suggestion,omitempty"`
+}
+
+// CoachWeightSuggestionResponse is the weight the RepLog app suggests for
+// one exercise. It is present only when the program states double
+// progression and prescribes no load.
+type CoachWeightSuggestionResponse struct {
+	Load CoachLoad `json:"load"`
+	// Action says why: add_weight (every set reached the top of the range),
+	// add_reps (keep the weight, add reps), or reach_range (keep the weight
+	// until the sets reach the bottom of the range).
+	Action   string    `json:"action" enums:"add_weight,add_reps,reach_range"`
+	LastLoad CoachLoad `json:"last_load"`
+	LastDate string    `json:"last_date"` // YYYY-MM-DD
 }
 
 // CoachNextSessionResponse is the next session. It is not created.
@@ -448,7 +464,7 @@ func (h *Handlers) GetCoachProgress(w http.ResponseWriter, r *http.Request) {
 // GetCoachPosition returns the current program position and the next session.
 //
 //	@Summary      Coach program position
-//	@Description  Read only. Does not create or advance a session, and does not change the program or a training max. block stays null: it is a mesocycle name, and that column is not stored. program_day is the imported day when this assignment has one. Week and day come from the existing prescription count.
+//	@Description  Read only. Does not create or advance a session, and does not change the program or a training max. block stays null: it is a mesocycle name, and that column is not stored. program_day is the imported day when this assignment has one. Week and day come from the existing prescription count. When the program states double progression, a next-session exercise with no prescribed load can carry a suggestion from the last session; it is advice and is not stored.
 //	@Tags         Workouts
 //	@Produce      json
 //	@Param        id  path  int  true  "Athlete ID"
@@ -506,6 +522,14 @@ func (h *Handlers) GetCoachPosition(w http.ResponseWriter, r *http.Request) {
 					Percentage: nullFloat(set.Percentage),
 					RPE:        nullFloat(set.RPE),
 				})
+			}
+			if s := ex.Suggestion; s != nil {
+				item.Suggestion = &CoachWeightSuggestionResponse{
+					Load:     coachLoad(sql.NullFloat64{Float64: s.Weight, Valid: true}),
+					Action:   s.Action,
+					LastLoad: coachLoad(sql.NullFloat64{Float64: s.LastWeight, Valid: true}),
+					LastDate: s.LastDate,
+				}
 			}
 			next.Exercises = append(next.Exercises, item)
 		}

@@ -705,6 +705,7 @@ type CoachTargetExercise struct {
 	ExerciseID int64
 	Name       string
 	Sets       []CoachTargetSet
+	Suggestion *WeightSuggestion // nil when there is none (ADR 032)
 }
 
 // CoachNextSession is the next session the program would show. It is not created.
@@ -800,6 +801,9 @@ func CoachProgramPosition(ctx context.Context, db *sql.DB, athleteID int64, toda
 	if nextRx == nil || nextRx.CycleComplete {
 		return pos, nil
 	}
+	if err := AddWeightSuggestions(ctx, db, nextRx, nextDate, PlateUnitLbs); err != nil {
+		return nil, err
+	}
 	next := &CoachNextSession{
 		Date:            nextDate,
 		Week:            nextRx.CurrentWeek,
@@ -847,7 +851,7 @@ func targetExercises(rx *Prescription) []CoachTargetExercise {
 	}
 	out := make([]CoachTargetExercise, 0, len(rx.Lines))
 	for _, line := range rx.Lines {
-		item := CoachTargetExercise{ExerciseID: line.ExerciseID, Name: line.ExerciseName, Sets: []CoachTargetSet{}}
+		item := CoachTargetExercise{ExerciseID: line.ExerciseID, Name: line.ExerciseName, Sets: []CoachTargetSet{}, Suggestion: line.Suggestion}
 		for _, set := range line.Sets {
 			item.Sets = append(item.Sets, CoachTargetSet{
 				SetNumber:  set.SetNumber,

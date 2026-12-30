@@ -2089,7 +2089,7 @@ export interface paths {
         };
         /**
          * Coach program position
-         * @description Read only. Does not create or advance a session, and does not change the program or a training max. block stays null: it is a mesocycle name, and that column is not stored. program_day is the imported day when this assignment has one. Week and day come from the existing prescription count.
+         * @description Read only. Does not create or advance a session, and does not change the program or a training max. block stays null: it is a mesocycle name, and that column is not stored. program_day is the imported day when this assignment has one. Week and day come from the existing prescription count. When the program states double progression, a next-session exercise with no prescribed load can carry a suggestion from the last session; it is advice and is not stored.
          */
         get: {
             parameters: {
@@ -12001,6 +12001,11 @@ export interface components {
             name?: string;
             prescription?: components["schemas"]["api.CoachLineResponse"];
             sets?: components["schemas"]["api.CoachTargetSetResponse"][];
+            /**
+             * @description Suggestion is advice worked out from the last session. It is not a
+             *     prescribed load, so set loads stay null (ADR 032).
+             */
+            suggestion?: components["schemas"]["api.CoachWeightSuggestionResponse"];
         };
         "api.CoachTargetSetResponse": {
             load?: components["schemas"]["api.CoachLoad"];
@@ -12052,6 +12057,19 @@ export interface components {
             upcoming_count?: number;
             week_end?: string;
             week_start?: string;
+        };
+        "api.CoachWeightSuggestionResponse": {
+            /**
+             * @description Action says why: add_weight (every set reached the top of the range),
+             *     add_reps (keep the weight, add reps), or reach_range (keep the weight
+             *     until the sets reach the bottom of the range).
+             * @enum {string}
+             */
+            action?: "add_weight" | "add_reps" | "reach_range";
+            /** @description YYYY-MM-DD */
+            last_date?: string;
+            last_load?: components["schemas"]["api.CoachLoad"];
+            load?: components["schemas"]["api.CoachLoad"];
         };
         "api.CompatibilityResponse": {
             exercises?: components["schemas"]["api.ExerciseCompatibilityResponse"][];

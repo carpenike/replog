@@ -17,7 +17,8 @@ arithmetic, and the athlete decides whether to use it.
 
 `GET /athletes/{id}/prescription` can return `suggestion` on a line: a
 weight, why, and the session it came from. `internal/models/weight_suggestion.go`
-is the only place the rule lives.
+is the only place the rule lives. `GET /athletes/{id}/coach/position` returns
+the same suggestion on each `next_session` exercise, for coach agents.
 
 **When there is one.** All of these hold:
 
