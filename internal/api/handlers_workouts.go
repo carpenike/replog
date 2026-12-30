@@ -115,7 +115,7 @@ func (h *Handlers) GetWorkout(w http.ResponseWriter, r *http.Request) {
 // CreateWorkout creates a new workout for an athlete.
 //
 //	@Summary      Create workout
-//	@Description  One workout per athlete per day (UNIQUE constraint). Date defaults to today if omitted. link_program (implied by from_prescription or program_day) links the workout to the program assigned on its date and stores its program week/day: program_week/program_day when sent (checked against the template), otherwise the next day the prescription shows (ADR 028).
+//	@Description  One workout per athlete per day (UNIQUE constraint). Date defaults to today if omitted. link_program (implied by from_prescription or program_day) links the workout to the program assigned on its date and stores its program week/day: program_week/program_day when sent (checked against the template), otherwise the next day the prescription shows (ADR 028). An imported weekly cycle that repeats week 1 accepts and derives weeks past its planned length (ADR 031).
 //	@Tags         Workouts
 //	@Accept       json
 //	@Produce      json
@@ -145,11 +145,10 @@ func (h *Handlers) CreateWorkout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if req.ProgramWeek < 0 || req.ProgramDay < 0 {
-		WriteValidationError(w, "program_day", "program_week and program_day must be positive")
+	if !programDayGiven(w, req.ProgramWeek, req.ProgramDay) {
 		return
 	}
-	if req.ProgramWeek > 0 && req.ProgramDay == 0 {
+	if req.ProgramWeek != nil && req.ProgramDay == nil {
 		WriteValidationError(w, "program_day", "is required with program_week")
 		return
 	}
@@ -158,7 +157,7 @@ func (h *Handlers) CreateWorkout(w http.ResponseWriter, r *http.Request) {
 	// advances that program, and stores the program week/day it is (ADR
 	// 028): the one sent, or the next day the prescription shows. Seeding
 	// (from_prescription) also transcribes that day's prescribed sets.
-	link := req.FromPrescription || req.LinkProgram || req.ProgramDay > 0
+	link := req.FromPrescription || req.LinkProgram || req.ProgramDay != nil
 	var program *models.AthleteProgram
 	var week, day int
 	loc := userLocation(r)
@@ -173,15 +172,15 @@ func (h *Handlers) CreateWorkout(w http.ResponseWriter, r *http.Request) {
 		}
 		program = resolved
 	}
-	if program == nil && req.ProgramDay > 0 {
+	if program == nil && req.ProgramDay != nil {
 		WriteValidationError(w, "program_day", "no program is assigned on "+req.Date)
 		return
 	}
 	if program != nil {
-		week, day = req.ProgramWeek, req.ProgramDay
+		week, day = intOrZero(req.ProgramWeek), intOrZero(req.ProgramDay)
 		if day > 0 {
 			if week == 0 {
-				week = models.CalendarProgramWeek(program.StartDate, req.Date, program.NumWeeks, program.IsLoop)
+				week = models.CalendarProgramWeek(program, req.Date)
 				if week == 0 {
 					WriteValidationError(w, "program_week", "the date is past the program's last week; send program_week")
 					return

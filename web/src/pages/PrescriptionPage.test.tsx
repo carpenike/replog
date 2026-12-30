@@ -28,6 +28,8 @@ const prescription: PrescriptionData = {
   cycle_number: 1,
   num_weeks: 8,
   num_days: 3,
+  extends_past_planned_weeks: false,
+  last_week_option: 8,
   day_source: 'next_after_stored',
   lines: [
     { exercise_id: 1, exercise_name: 'Back Squat', sets: [{ set_number: 1, reps: 5, rep_type: 'reps', non_working: false }] },
@@ -68,6 +70,42 @@ describe('PrescriptionPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Session' })).toBeTruthy()
     expect(api.createWorkout).toHaveBeenCalledWith(7, localDateISO(), '', false, { link: true })
+  })
+
+  it('lists only the planned weeks of a fixed program', async () => {
+    renderPage()
+    await screen.findByText('Week 4, Day 1')
+    await userEvent.click(screen.getByRole('combobox', { name: 'Program day' }))
+    expect(await screen.findAllByRole('option')).toHaveLength(24)
+    expect(screen.queryByRole('option', { name: /extended/ })).toBeNull()
+  })
+
+  it('lists and starts an extended week, and keeps it after an earlier choice', async () => {
+    const extended = { ...prescription, extends_past_planned_weeks: true, last_week_option: 10 }
+    vi.mocked(api.getPrescription).mockImplementation(async (_id, choice) => ({
+      ...extended,
+      current_week: choice?.week ?? 9,
+      current_day: choice?.day ?? 1,
+      day_source: choice ? 'chosen' : 'next_after_stored',
+    }))
+    renderPage()
+    expect(await screen.findByText(/planned: 8 weeks/)).toBeTruthy()
+    expect(screen.queryByText(/Cycle/)).toBeNull()
+
+    const picker = () => screen.getByRole('combobox', { name: 'Program day' })
+    await userEvent.click(picker())
+    expect(await screen.findAllByRole('option')).toHaveLength(30)
+    await userEvent.click(screen.getByRole('option', { name: 'Week 2, Day 3' }))
+    await screen.findByText(/Phase One · Week 2, Day 3/)
+
+    await userEvent.click(picker())
+    expect(await screen.findAllByRole('option')).toHaveLength(30)
+    await userEvent.click(screen.getByRole('option', { name: 'Week 10, Day 1 · extended' }))
+    await screen.findByText(/Phase One · Week 10, Day 1/)
+
+    await userEvent.click(screen.getByRole('button', { name: /Start Logging/ }))
+    expect(await screen.findByRole('heading', { name: 'Session' })).toBeTruthy()
+    expect(api.createWorkout).toHaveBeenCalledWith(7, localDateISO(), '', false, { link: true, week: 10, day: 1 })
   })
 })
 

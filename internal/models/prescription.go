@@ -141,6 +141,12 @@ type Prescription struct {
 	// in its cycle and is awaiting coach review before advancing.
 	CycleComplete bool
 
+	// LastWeekOption is the last week to offer when choosing a program day.
+	// It is the planned length, or for a program that extends past it the
+	// week after the latest of the planned length, the default week, and
+	// today's calendar week. It does not depend on the day chosen.
+	LastWeekOption int
+
 	// DaySource says where CurrentWeek/CurrentDay came from: DaySourceStored,
 	// DaySourceNext, DaySourceCount, or "chosen" (GetPrescriptionForDay).
 	DaySource string
@@ -150,7 +156,8 @@ type Prescription struct {
 // The program day is the one stored on the date's linked session; otherwise the
 // day after the latest earlier session with a stored day; otherwise the count
 // of linked sessions before the date (ADR 028). The cycle repeats when all
-// weeks×days are exhausted. If program is nil, returns nil (no prescription).
+// weeks×days are exhausted, except on a program that extends past its planned
+// weeks, which goes on to the next week (ADR 031). If program is nil, returns nil (no prescription).
 func GetPrescription(ctx context.Context, db *sql.DB, program *AthleteProgram, today time.Time) (*Prescription, error) {
 	if program == nil {
 		return nil, nil // No assignment resolved.
@@ -160,7 +167,15 @@ func GetPrescription(ctx context.Context, db *sql.DB, program *AthleteProgram, t
 	if err != nil {
 		return nil, err
 	}
-	return buildPrescription(ctx, db, program, todayStr, slot)
+	return buildPrescription(ctx, db, program, todayStr, slot, lastWeekOption(program, todayStr, slot))
+}
+
+// lastWeekOption fills Prescription.LastWeekOption from the default slot.
+func lastWeekOption(program *AthleteProgram, date string, slot programSlot) int {
+	if !program.ExtendsPastWeeks {
+		return program.NumWeeks
+	}
+	return max(program.NumWeeks, slot.Position/program.NumDays+1, CalendarProgramWeek(program, date)) + 1
 }
 
 // GetPrescriptionForDay is the prescription for an explicit program
@@ -174,13 +189,14 @@ func GetPrescriptionForDay(ctx context.Context, db *sql.DB, program *AthleteProg
 	if err != nil {
 		return nil, err
 	}
+	lastWeek := lastWeekOption(program, todayStr, slot)
 	slot.Position = (week-1)*program.NumDays + (day - 1)
 	slot.CycleComplete = false
 	slot.Source = "chosen"
-	return buildPrescription(ctx, db, program, todayStr, slot)
+	return buildPrescription(ctx, db, program, todayStr, slot, lastWeek)
 }
 
-func buildPrescription(ctx context.Context, db *sql.DB, program *AthleteProgram, todayStr string, slot programSlot) (*Prescription, error) {
+func buildPrescription(ctx context.Context, db *sql.DB, program *AthleteProgram, todayStr string, slot programSlot, lastWeek int) (*Prescription, error) {
 	cycleLength := program.NumWeeks * program.NumDays
 	if cycleLength == 0 {
 		return nil, fmt.Errorf("models: program has zero cycle length")
@@ -189,6 +205,9 @@ func buildPrescription(ctx context.Context, db *sql.DB, program *AthleteProgram,
 	completedWorkouts := slot.Completed
 	hasWorkout := slot.HasWorkout
 	cycleNumber := (completedWorkouts / cycleLength) + 1
+	if program.ExtendsPastWeeks {
+		cycleNumber = 1 // extra weeks belong to the one planned cycle
+	}
 	cycleComplete := slot.CycleComplete
 
 	currentWeek := (position / program.NumDays) + 1
@@ -268,7 +287,9 @@ func buildPrescription(ctx context.Context, db *sql.DB, program *AthleteProgram,
 	}
 
 	// Calculate progress within the current cycle.
-	completedInCycle := position // position is 0-based index within cycle
+	// position is a 0-based index within the cycle. Weeks past the planned
+	// length keep the planned total, so progress stays at 100%.
+	completedInCycle := min(position, cycleLength)
 	progressPct := 0.0
 	if cycleLength > 0 {
 		progressPct = float64(completedInCycle) / float64(cycleLength) * 100
@@ -286,6 +307,7 @@ func buildPrescription(ctx context.Context, db *sql.DB, program *AthleteProgram,
 		TotalInCycle:     cycleLength,
 		ProgressPercent:  progressPct,
 		CycleComplete:    cycleComplete,
+		LastWeekOption:   lastWeek,
 		DaySource:        slot.Source,
 	}, nil
 }

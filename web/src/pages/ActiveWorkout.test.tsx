@@ -41,6 +41,8 @@ const prescription: PrescriptionData = {
   current_day: 1,
   num_weeks: 1,
   num_days: 3,
+  extends_past_planned_weeks: false,
+  last_week_option: 1,
   day_source: 'count',
   cycle_number: 1,
   lines: [
@@ -108,6 +110,15 @@ describe('ActiveWorkout session', () => {
     const warmups = screen.getByRole('group', { name: 'Back Squat warm-ups' })
     expect(within(warmups).getByLabelText('Warm-up')).toBeTruthy()
     expect(within(warmups).getByText(/not counted/)).toBeTruthy()
+  })
+
+  it('names a week past the planned ones without a cycle number', async () => {
+    vi.mocked(api.getPrescription).mockResolvedValue({
+      ...prescription, current_week: 9, num_weeks: 8, extends_past_planned_weeks: true, last_week_option: 10,
+    })
+    renderSession()
+    expect(await screen.findByText('Block A · Week 9, Day 1')).toBeTruthy()
+    expect(screen.queryByText(/Cycle/)).toBeNull()
   })
 
   it('renders a superset as one card alternating members each round, with rep ranges and RIR', async () => {

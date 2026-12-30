@@ -87,6 +87,10 @@ type BackfillProgram struct {
 	// LaterSessions counts later linked sessions with no stored day; each
 	// of those moves one program day later.
 	LaterSessions int
+	// MovedFrom is the assignment asked for when a same-lineage version
+	// replaced it and took its sessions, so the session is stored on
+	// AssignmentID instead (ADR 031). 0 when the session stays put.
+	MovedFrom int64
 }
 
 // BackfillPlan is the checked session. It is what confirm writes.
@@ -258,11 +262,29 @@ func PlanBackfill(ctx context.Context, db *sql.DB, athleteID int64, in BackfillI
 		if in.TemplateVersion > 0 && in.TemplateVersion != tmpl.Version {
 			return nil, backfillField("template_version", "assignment %d uses template %d version %d, not version %d", program.ID, tmpl.ID, tmpl.Version, in.TemplateVersion)
 		}
+		// The date, version, schedule, and program day are checked against the
+		// assignment asked for. The session is stored where that assignment's
+		// sessions are now.
+		dest, destVersion := program, tmpl.Version
+		destID, err := successorAssignmentID(ctx, db, program.ID)
+		if err != nil {
+			return nil, err
+		}
+		if destID != program.ID {
+			if dest, err = GetAthleteProgramByID(ctx, db, destID); err != nil {
+				return nil, err
+			}
+			destTmpl, err := GetProgramTemplateByID(ctx, db, dest.TemplateID)
+			if err != nil {
+				return nil, fmt.Errorf("models: backfill template %d: %w", dest.TemplateID, err)
+			}
+			destVersion = destTmpl.Version
+		}
 		week, dayNum, source := in.ProgramWeek, in.ProgramDay, "given"
 		var cycleComplete bool
 		if dayNum > 0 {
 			if week == 0 {
-				week = CalendarProgramWeek(program.StartDate, in.Date, program.NumWeeks, program.IsLoop)
+				week = CalendarProgramWeek(program, in.Date)
 				if week == 0 {
 					return nil, backfillField("program_week", "%s is past the last week of template %d; send program_week", in.Date, program.TemplateID)
 				}
@@ -275,7 +297,9 @@ func PlanBackfill(ctx context.Context, db *sql.DB, athleteID int64, in BackfillI
 				return nil, err
 			}
 		} else {
-			slot, err := slotFor(ctx, db, program, in.Date)
+			history := *program
+			history.ID = dest.ID // count the sessions where they are now
+			slot, err := slotFor(ctx, db, &history, in.Date)
 			if err != nil {
 				return nil, err
 			}
@@ -287,28 +311,33 @@ func PlanBackfill(ctx context.Context, db *sql.DB, athleteID int64, in BackfillI
 		if err := db.QueryRowContext(ctx,
 			`SELECT COUNT(*) FROM workouts
 			  WHERE assignment_id = ? AND date(date) > date(?) AND program_day IS NULL`,
-			program.ID, in.Date,
+			dest.ID, in.Date,
 		).Scan(&after); err != nil {
 			return nil, fmt.Errorf("models: backfill later sessions: %w", err)
 		}
 		bp := &BackfillProgram{
-			AssignmentID: program.ID, TemplateID: program.TemplateID, TemplateName: program.TemplateName,
-			TemplateVersion: tmpl.Version, StartDate: dayOnly(program.StartDate), Schedule: program.ScheduleDays(),
+			AssignmentID: dest.ID, TemplateID: dest.TemplateID, TemplateName: dest.TemplateName,
+			TemplateVersion: destVersion, StartDate: dayOnly(dest.StartDate), Schedule: dest.ScheduleDays(),
 			Week: week, Day: dayNum, Label: ProgramDayLabelFor(week, dayNum), DaySource: source,
 			LaterSessions: after,
 		}
 		plan.Program = bp
+		if dest.ID != program.ID {
+			bp.MovedFrom = program.ID
+			plan.Warnings = append(plan.Warnings, BackfillWarning{Code: "moved_to_successor",
+				Message: fmt.Sprintf("Assignment %d was replaced by another version of the same program and its sessions moved to assignment %d. This session will be stored on assignment %d with them.", program.ID, dest.ID, dest.ID)})
+		}
 		if cycleComplete {
 			plan.Warnings = append(plan.Warnings, BackfillWarning{Code: "cycle_complete",
 				Message: fmt.Sprintf("Assignment %d already has a full cycle of sessions before %s; this one starts a new cycle.", program.ID, in.Date)})
 		}
-		if bp.Schedule != nil && !containsInt(bp.Schedule, plan.Weekday) {
+		if days := program.ScheduleDays(); days != nil && !containsInt(days, plan.Weekday) {
 			plan.Warnings = append(plan.Warnings, BackfillWarning{Code: "off_schedule",
 				Message: fmt.Sprintf("%s is a %s, which is not on assignment %d's schedule.", in.Date, noon.Weekday(), program.ID)})
 		}
 		if after > 0 {
 			plan.Warnings = append(plan.Warnings, BackfillWarning{Code: "later_sessions_shift",
-				Message: fmt.Sprintf("%d later session(s) on assignment %d have no stored program day and will each move one program day later.", after, program.ID)})
+				Message: fmt.Sprintf("%d later session(s) on assignment %d have no stored program day and will each move one program day later.", after, dest.ID)})
 		}
 	} else {
 		resolved, err := ResolveAssignment(ctx, db, athleteID, noon, loc.String())
@@ -432,7 +461,10 @@ func containsInt(xs []int, x int) bool {
 
 // ApplyBackfill writes the planned workout and every set in one
 // transaction. It refuses with ErrBackfillDuplicate when a resistance
-// session exists on that date, so nothing is merged or replaced.
+// session exists on that date, so nothing is merged or replaced. When the
+// planned assignment was replaced by a same-lineage version after the
+// preview, the session goes to the assignment that took its sessions, and
+// plan.Program is updated to say so. Any other later assignment is ignored.
 func ApplyBackfill(ctx context.Context, db *sql.DB, plan *BackfillPlan) (int64, error) {
 	if !plan.CanConfirm() {
 		if plan.DuplicateID != 0 {
@@ -457,8 +489,18 @@ func ApplyBackfill(ctx context.Context, db *sql.DB, plan *BackfillPlan) (int64, 
 	}
 	var assign, week, day sql.NullInt64
 	if plan.Program != nil {
-		assign = sql.NullInt64{Int64: plan.Program.AssignmentID, Valid: true}
-		week, day = programDayValues(plan.Program.AssignmentID, plan.Program.Week, plan.Program.Day)
+		destID, err := successorAssignmentID(ctx, tx, plan.Program.AssignmentID)
+		if err != nil {
+			return 0, err
+		}
+		if destID != plan.Program.AssignmentID {
+			if plan.Program.MovedFrom == 0 {
+				plan.Program.MovedFrom = plan.Program.AssignmentID
+			}
+			plan.Program.AssignmentID = destID
+		}
+		assign = sql.NullInt64{Int64: destID, Valid: true}
+		week, day = programDayValues(destID, plan.Program.Week, plan.Program.Day)
 	}
 	var notes sql.NullString
 	if plan.Notes != "" {

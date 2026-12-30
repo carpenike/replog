@@ -2824,7 +2824,7 @@ export interface paths {
         put?: never;
         /**
          * Write a session backfill
-         * @description confirm must be true. Writes the previewed workout and all of its sets in one transaction, linked to the previewed assignment. Refuses with 409 when a resistance session already exists on that date; nothing is merged or replaced. The token works once: a replay is refused. Existing workouts and sets are not touched. PRs and plan-vs-done are read from sets, so the new session counts like a live-logged one.
+         * @description confirm must be true. Writes the previewed workout and all of its sets in one transaction, linked to the previewed assignment, or to the version of the same program that has since replaced it and taken its sessions (assignment_id says which). Refuses with 409 when a resistance session already exists on that date; nothing is merged or replaced. The token works once: a replay is refused. Existing workouts and sets are not touched. PRs and plan-vs-done are read from sets, so the new session counts like a live-logged one.
          */
         post: {
             parameters: {
@@ -2907,7 +2907,7 @@ export interface paths {
         put?: never;
         /**
          * Preview a session backfill
-         * @description Checks and normalizes one past resistance session: date (not in the future), an optional program link (assignment_id and/or template_id + template_version, plus program_week/program_day) checked against the athlete's assignment, optional session_rpe and notes, and the sets in set_order. weight_lbs null is bodyweight; warmup marks a non-working set. Returns the session as it would be stored, warnings (unknown_exercise, off_schedule, program_day_mismatch, later_sessions_shift, cycle_complete, unlinked, duplicate) and, when can_confirm is true, a preview_token that works once within 15 minutes. A session already on that date sets duplicate_session_id and no token is issued. Does not write.
+         * @description Checks and normalizes one past resistance session: date (not in the future), an optional program link (assignment_id and/or template_id + template_version, plus program_week/program_day) checked against the athlete's assignment, optional session_rpe and notes, and the sets in set_order. weight_lbs null is bodyweight; warmup marks a non-working set. Returns the session as it would be stored, warnings (unknown_exercise, off_schedule, later_sessions_shift, cycle_complete, moved_to_successor, unlinked, duplicate) and, when can_confirm is true, a preview_token that works once within 15 minutes. A session already on that date sets duplicate_session_id and no token is issued. Does not write.
          */
         post: {
             parameters: {
@@ -4986,7 +4986,7 @@ export interface paths {
         };
         /**
          * Today's prescription
-         * @description Returns the day's prescribed sets from the athlete's active program (if any), with TM-resolved weights.
+         * @description Returns the day's prescribed sets from the athlete's active program (if any), with TM-resolved weights. An imported weekly cycle that repeats week 1 also accepts weeks past num_weeks (extends_past_planned_weeks).
          */
         get: {
             parameters: {
@@ -6570,7 +6570,7 @@ export interface paths {
         put?: never;
         /**
          * Create workout
-         * @description One workout per athlete per day (UNIQUE constraint). Date defaults to today if omitted. link_program (implied by from_prescription or program_day) links the workout to the program assigned on its date and stores its program week/day: program_week/program_day when sent (checked against the template), otherwise the next day the prescription shows (ADR 028).
+         * @description One workout per athlete per day (UNIQUE constraint). Date defaults to today if omitted. link_program (implied by from_prescription or program_day) links the workout to the program assigned on its date and stores its program week/day: program_week/program_day when sent (checked against the template), otherwise the next day the prescription shows (ADR 028). An imported weekly cycle that repeats week 1 accepts and derives weeks past its planned length (ADR 031).
          */
         post: {
             parameters: {
@@ -11606,7 +11606,8 @@ export interface components {
              *     stored on the session and plan-vs-done compares against that template
              *     day (ADR 028). program_week defaults to the Monday–Sunday week of the
              *     assignment the date falls in; with no program_day RepLog picks the next
-             *     day after the latest earlier stored one.
+             *     day after the latest earlier stored one. An imported weekly cycle that
+             *     repeats week 1 takes weeks past its planned length (ADR 031).
              * @example 1
              */
             program_week?: number;
@@ -11646,6 +11647,12 @@ export interface components {
              * @enum {string}
              */
             program_day_source?: "given" | "derived";
+            /**
+             * @description RequestedAssignmentID is set when the assignment asked for was replaced
+             *     by another version of the same program and its sessions moved:
+             *     assignment_id is where this session will be stored (ADR 031).
+             */
+            requested_assignment_id?: number;
             schedule?: number[];
             start_date?: string;
             template_id?: number;
@@ -12730,9 +12737,23 @@ export interface components {
              * @enum {string}
              */
             day_source?: "stored" | "next_after_stored" | "count" | "chosen";
+            /**
+             * @description ExtendsPastPlannedWeeks is true for an imported weekly cycle that
+             *     repeats week 1: weeks keep counting past num_weeks (ADR 031).
+             */
+            extends_past_planned_weeks?: boolean;
+            /**
+             * @description LastWeekOption is the last week to offer when choosing a program day:
+             *     num_weeks, or one past the latest of num_weeks, the default week, and
+             *     the calendar week when weeks extend. A chosen week does not change it.
+             */
+            last_week_option?: number;
             lines?: components["schemas"]["api.PrescriptionLineResponse"][];
             num_days?: number;
-            /** @description NumWeeks/NumDays bound the program week/day a session can be started on. */
+            /**
+             * @description NumWeeks is the planned length. NumWeeks/NumDays bound the program
+             *     week/day a session can be started on, unless ExtendsPastPlannedWeeks.
+             */
             num_weeks?: number;
             program_name?: string;
         };

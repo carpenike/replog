@@ -50,9 +50,17 @@ type PrescriptionResponse struct {
 	CurrentWeek int    `json:"current_week"`
 	CurrentDay  int    `json:"current_day"`
 	CycleNumber int    `json:"cycle_number"`
-	// NumWeeks/NumDays bound the program week/day a session can be started on.
+	// NumWeeks is the planned length. NumWeeks/NumDays bound the program
+	// week/day a session can be started on, unless ExtendsPastPlannedWeeks.
 	NumWeeks int `json:"num_weeks"`
 	NumDays  int `json:"num_days"`
+	// ExtendsPastPlannedWeeks is true for an imported weekly cycle that
+	// repeats week 1: weeks keep counting past num_weeks (ADR 031).
+	ExtendsPastPlannedWeeks bool `json:"extends_past_planned_weeks"`
+	// LastWeekOption is the last week to offer when choosing a program day:
+	// num_weeks, or one past the latest of num_weeks, the default week, and
+	// the calendar week when weeks extend. A chosen week does not change it.
+	LastWeekOption int `json:"last_week_option"`
 	// DaySource says where current_week/current_day came from: stored (today's
 	// session has one), next_after_stored, count (older sessions without a
 	// stored day), or chosen (the week/day query) (ADR 028).
@@ -63,7 +71,7 @@ type PrescriptionResponse struct {
 // GetPrescription returns today's workout prescription for an athlete.
 //
 //	@Summary      Today's prescription
-//	@Description  Returns the day's prescribed sets from the athlete's active program (if any), with TM-resolved weights.
+//	@Description  Returns the day's prescribed sets from the athlete's active program (if any), with TM-resolved weights. An imported weekly cycle that repeats week 1 also accepts weeks past num_weeks (extends_past_planned_weeks).
 //	@Tags         Athletes
 //	@Produce      json
 //	@Param        id    path      int  true   "Athlete ID"
@@ -105,12 +113,12 @@ func (h *Handlers) GetPrescription(w http.ResponseWriter, r *http.Request) {
 		if q.Get("week") != "" {
 			week, werr = strconv.Atoi(q.Get("week"))
 		}
-		if derr != nil || werr != nil || day < 1 || week < 0 {
+		if derr != nil || werr != nil || day < 1 || (q.Get("week") != "" && week < 1) {
 			WriteValidationError(w, "day", "week and day must be positive integers; day is required")
 			return
 		}
 		if week == 0 {
-			week = models.CalendarProgramWeek(program.StartDate, todayInUserTZ(r), program.NumWeeks, program.IsLoop)
+			week = models.CalendarProgramWeek(program, todayInUserTZ(r))
 		}
 		version := 0
 		if tmpl, terr := models.GetProgramTemplateByID(r.Context(), h.DB, program.TemplateID); terr == nil {
@@ -147,6 +155,9 @@ func (h *Handlers) GetPrescription(w http.ResponseWriter, r *http.Request) {
 		NumDays:     program.NumDays,
 		DaySource:   prescription.DaySource,
 		Lines:       lines,
+
+		ExtendsPastPlannedWeeks: program.ExtendsPastWeeks,
+		LastWeekOption:          prescription.LastWeekOption,
 	})
 }
 

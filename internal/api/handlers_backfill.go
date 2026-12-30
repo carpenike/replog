@@ -41,9 +41,10 @@ type CoachBackfillPreviewRequest struct {
 	// stored on the session and plan-vs-done compares against that template
 	// day (ADR 028). program_week defaults to the Monday–Sunday week of the
 	// assignment the date falls in; with no program_day RepLog picks the next
-	// day after the latest earlier stored one.
-	ProgramWeek int                       `json:"program_week,omitempty" example:"1"`
-	ProgramDay  int                       `json:"program_day,omitempty" example:"3"`
+	// day after the latest earlier stored one. An imported weekly cycle that
+	// repeats week 1 takes weeks past its planned length (ADR 031).
+	ProgramWeek *int                      `json:"program_week,omitempty" example:"1"`
+	ProgramDay  *int                      `json:"program_day,omitempty" example:"3"`
 	SessionRPE  *float64                  `json:"session_rpe,omitempty" example:"6"`
 	Notes       string                    `json:"notes,omitempty"`
 	Sets        []CoachBackfillSetRequest `json:"sets"`
@@ -88,6 +89,10 @@ type CoachBackfillProgram struct {
 	// ProgramDaySource is "given" (from program_day) or "derived".
 	ProgramDaySource string `json:"program_day_source" enums:"given,derived"`
 	LaterSessions    int    `json:"later_sessions"`
+	// RequestedAssignmentID is set when the assignment asked for was replaced
+	// by another version of the same program and its sessions moved:
+	// assignment_id is where this session will be stored (ADR 031).
+	RequestedAssignmentID *int64 `json:"requested_assignment_id"`
 }
 
 // CoachBackfillPreviewResponse is the checked session. Nothing is written.
@@ -187,6 +192,27 @@ func decodeBackfillPreview(w http.ResponseWriter, r *http.Request) (*CoachBackfi
 	return &req, true
 }
 
+// programDayGiven refuses a program week or day that was sent but is below 1.
+// Leaving one out asks for the default; 0 does not.
+func programDayGiven(w http.ResponseWriter, week, day *int) bool {
+	if week != nil && *week < 1 {
+		WriteValidationError(w, "program_week", "must be 1 or later")
+		return false
+	}
+	if day != nil && *day < 1 {
+		WriteValidationError(w, "program_day", "must be 1 or later")
+		return false
+	}
+	return true
+}
+
+func intOrZero(v *int) int {
+	if v == nil {
+		return 0
+	}
+	return *v
+}
+
 func writeBackfillError(w http.ResponseWriter, action string, err error) {
 	var field *models.BackfillFieldError
 	switch {
@@ -203,7 +229,7 @@ func writeBackfillError(w http.ResponseWriter, action string, err error) {
 // PreviewCoachBackfill checks a past session. It writes nothing.
 //
 //	@Summary      Preview a session backfill
-//	@Description  Checks and normalizes one past resistance session: date (not in the future), an optional program link (assignment_id and/or template_id + template_version, plus program_week/program_day) checked against the athlete's assignment, optional session_rpe and notes, and the sets in set_order. weight_lbs null is bodyweight; warmup marks a non-working set. Returns the session as it would be stored, warnings (unknown_exercise, off_schedule, program_day_mismatch, later_sessions_shift, cycle_complete, unlinked, duplicate) and, when can_confirm is true, a preview_token that works once within 15 minutes. A session already on that date sets duplicate_session_id and no token is issued. Does not write.
+//	@Description  Checks and normalizes one past resistance session: date (not in the future), an optional program link (assignment_id and/or template_id + template_version, plus program_week/program_day) checked against the athlete's assignment, optional session_rpe and notes, and the sets in set_order. weight_lbs null is bodyweight; warmup marks a non-working set. Returns the session as it would be stored, warnings (unknown_exercise, off_schedule, later_sessions_shift, cycle_complete, moved_to_successor, unlinked, duplicate) and, when can_confirm is true, a preview_token that works once within 15 minutes. A session already on that date sets duplicate_session_id and no token is issued. Does not write.
 //	@Tags         Coach
 //	@Accept       json
 //	@Produce      json
@@ -223,9 +249,12 @@ func (h *Handlers) PreviewCoachBackfill(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
+	if !programDayGiven(w, req.ProgramWeek, req.ProgramDay) {
+		return
+	}
 	in := models.BackfillInput{
 		Date: strings.TrimSpace(req.Date), AssignmentID: req.AssignmentID, TemplateID: req.TemplateID,
-		TemplateVersion: req.TemplateVersion, ProgramWeek: req.ProgramWeek, ProgramDay: req.ProgramDay,
+		TemplateVersion: req.TemplateVersion, ProgramWeek: intOrZero(req.ProgramWeek), ProgramDay: intOrZero(req.ProgramDay),
 		SessionRPE: req.SessionRPE, Notes: req.Notes,
 	}
 	for _, s := range req.Sets {
@@ -272,6 +301,10 @@ func backfillPreviewResponse(plan *models.BackfillPlan) CoachBackfillPreviewResp
 			Week: p.Week, Day: p.Day, ProgramDayLabel: p.Label, ProgramDaySource: p.DaySource,
 			LaterSessions: p.LaterSessions,
 		}
+		if p.MovedFrom != 0 {
+			from := p.MovedFrom
+			resp.Program.RequestedAssignmentID = &from
+		}
 	}
 	for _, s := range plan.Sets {
 		var name *string
@@ -304,7 +337,7 @@ func isoDay(s string) string {
 // ConfirmCoachBackfill writes a previewed past session.
 //
 //	@Summary      Write a session backfill
-//	@Description  confirm must be true. Writes the previewed workout and all of its sets in one transaction, linked to the previewed assignment. Refuses with 409 when a resistance session already exists on that date; nothing is merged or replaced. The token works once: a replay is refused. Existing workouts and sets are not touched. PRs and plan-vs-done are read from sets, so the new session counts like a live-logged one.
+//	@Description  confirm must be true. Writes the previewed workout and all of its sets in one transaction, linked to the previewed assignment, or to the version of the same program that has since replaced it and taken its sessions (assignment_id says which). Refuses with 409 when a resistance session already exists on that date; nothing is merged or replaced. The token works once: a replay is refused. Existing workouts and sets are not touched. PRs and plan-vs-done are read from sets, so the new session counts like a live-logged one.
 //	@Tags         Coach
 //	@Accept       json
 //	@Produce      json

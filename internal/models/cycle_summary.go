@@ -48,6 +48,8 @@ type CycleSummary struct {
 // GetCycleSummary produces TM bump suggestions for an athlete's last completed cycle.
 // It looks at the previous cycle (the one before the current position) and joins
 // progression rules with AMRAP results and current training maxes.
+// A program that extends past its planned weeks has one cycle, the planned
+// one: later weeks are not new cycles and bring no new suggestions (ADR 031).
 // If program is nil, returns nil.
 func GetCycleSummary(ctx context.Context, db *sql.DB, program *AthleteProgram, today time.Time) (*CycleSummary, error) {
 	if program == nil {
@@ -56,74 +58,29 @@ func GetCycleSummary(ctx context.Context, db *sql.DB, program *AthleteProgram, t
 
 	todayStr := today.Format("2006-01-02")
 
-	// Count completed workouts linked to this assignment.
-	var completedWorkouts int
-	err := db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM workouts WHERE assignment_id = ? AND date(date) < date(?)`,
-		program.ID, todayStr,
-	).Scan(&completedWorkouts)
-	if err != nil {
-		return nil, fmt.Errorf("models: count workouts for cycle summary: %w", err)
-	}
-
 	cycleLength := program.NumWeeks * program.NumDays
 	if cycleLength == 0 {
 		return nil, fmt.Errorf("models: program has zero cycle length")
 	}
 
-	// We want to review the last completed cycle.
-	// If we're mid-cycle in cycle 1, there's no completed cycle to review.
-	currentCycle := (completedWorkouts / cycleLength) + 1
-	if currentCycle < 2 && completedWorkouts < cycleLength {
-		// Still in cycle 1 — no completed cycle to review.
-		return nil, nil
-	}
-
-	// The completed cycle is the one before the current one.
-	reviewCycle := currentCycle - 1
-	if completedWorkouts%cycleLength == 0 && completedWorkouts > 0 {
-		// Exactly at cycle boundary — review the just-completed cycle.
-		reviewCycle = currentCycle - 1
-	}
-
-	// Find workouts in the reviewed cycle by offset.
-	// Cycle N covers workouts [(N-1)*cycleLength .. N*cycleLength-1] (0-indexed).
-	cycleStartOffset := (reviewCycle - 1) * cycleLength
-	cycleEndOffset := reviewCycle * cycleLength
-
-	// Get workout dates for the reviewed cycle.
-	cycleWorkoutRows, err := db.QueryContext(ctx,
-		`SELECT date(date) FROM workouts
-		 WHERE assignment_id = ?
-		 ORDER BY date(date)
-		 LIMIT ? OFFSET ?`,
-		program.ID, cycleLength, cycleStartOffset,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("models: get cycle workouts: %w", err)
-	}
-
+	var reviewCycle int
 	var cycleWorkoutDates []string
-	for cycleWorkoutRows.Next() {
-		var d string
-		if err := cycleWorkoutRows.Scan(&d); err != nil {
-			cycleWorkoutRows.Close()
-			return nil, fmt.Errorf("models: scan cycle workout date: %w", err)
-		}
-		cycleWorkoutDates = append(cycleWorkoutDates, d)
+	var err error
+	if program.ExtendsPastWeeks {
+		reviewCycle = 1
+		cycleWorkoutDates, err = plannedCycleDates(ctx, db, program, todayStr)
+	} else {
+		reviewCycle, cycleWorkoutDates, err = lastCycleDates(ctx, db, program.ID, cycleLength, todayStr)
 	}
-	cycleWorkoutRows.Close()
-	if err := cycleWorkoutRows.Err(); err != nil {
-		return nil, fmt.Errorf("models: cycle workout rows: %w", err)
+	if err != nil {
+		return nil, err
 	}
-
 	if len(cycleWorkoutDates) == 0 {
-		return nil, nil
+		return nil, nil // no completed cycle to review
 	}
 
 	cycleStart := cycleWorkoutDates[0]
 	cycleEnd := cycleWorkoutDates[len(cycleWorkoutDates)-1]
-	_ = cycleEndOffset // used conceptually
 
 	// Get AMRAP results: workout_sets that correspond to AMRAP prescribed sets
 	// (prescribed_sets.reps IS NULL) during the reviewed cycle's date range.
@@ -207,6 +164,11 @@ func GetCycleSummary(ctx context.Context, db *sql.DB, program *AthleteProgram, t
 	}
 	tmMap := make(map[int64]float64)
 	for _, tm := range tms {
+		// The planned cycle is the only one an extending program has, so its
+		// review stays open. A max set since then already answers it.
+		if program.ExtendsPastWeeks && dayOnly(tm.EffectiveDate) > cycleEnd {
+			continue
+		}
 		tmMap[tm.ExerciseID] = tm.Weight
 	}
 
@@ -236,4 +198,86 @@ func GetCycleSummary(ctx context.Context, db *sql.DB, program *AthleteProgram, t
 		CycleStart:  cycleStart,
 		CycleEnd:    cycleEnd,
 	}, nil
+}
+
+// lastCycleDates returns the last completed cycle's number and session dates,
+// counting cycleLength sessions per cycle. No dates means none is complete.
+func lastCycleDates(ctx context.Context, db *sql.DB, assignmentID int64, cycleLength int, today string) (int, []string, error) {
+	var completed int
+	if err := db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM workouts WHERE assignment_id = ? AND date(date) < date(?)`,
+		assignmentID, today,
+	).Scan(&completed); err != nil {
+		return 0, nil, fmt.Errorf("models: count workouts for cycle summary: %w", err)
+	}
+	cycle := completed / cycleLength
+	if cycle < 1 {
+		return 0, nil, nil
+	}
+	rows, err := db.QueryContext(ctx,
+		`SELECT date(date) FROM workouts
+		 WHERE assignment_id = ?
+		 ORDER BY date(date)
+		 LIMIT ? OFFSET ?`,
+		assignmentID, cycleLength, (cycle-1)*cycleLength,
+	)
+	if err != nil {
+		return 0, nil, fmt.Errorf("models: get cycle workouts: %w", err)
+	}
+	defer rows.Close()
+	var dates []string
+	for rows.Next() {
+		var d string
+		if err := rows.Scan(&d); err != nil {
+			return 0, nil, fmt.Errorf("models: scan cycle workout date: %w", err)
+		}
+		dates = append(dates, d)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, nil, fmt.Errorf("models: cycle workout rows: %w", err)
+	}
+	return cycle, dates, nil
+}
+
+// plannedCycleDates returns the dates before today of the sessions in the
+// planned cycle of a program that extends past it. The cycle ends at the
+// first session on the last planned day or beyond it; before that there is
+// nothing to review. A planned week repeated later does not reopen it. A session's position is its
+// stored day, or its place in the count when none is stored (ADR 028).
+func plannedCycleDates(ctx context.Context, db *sql.DB, program *AthleteProgram, today string) ([]string, error) {
+	rows, err := db.QueryContext(ctx,
+		`SELECT date(date), program_week, program_day FROM workouts
+		 WHERE assignment_id = ? AND date(date) < date(?)
+		 ORDER BY date(date), id`,
+		program.ID, today,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("models: get planned cycle workouts: %w", err)
+	}
+	defer rows.Close()
+	planned := program.NumWeeks * program.NumDays
+	var dates []string
+	complete := false
+	for seq := 0; !complete && rows.Next(); seq++ {
+		var d string
+		var week, day sql.NullInt64
+		if err := rows.Scan(&d, &week, &day); err != nil {
+			return nil, fmt.Errorf("models: scan planned cycle workout: %w", err)
+		}
+		pos, ok := storedPosition(program, week, day)
+		if !ok {
+			pos = seq
+		}
+		if pos < planned {
+			dates = append(dates, d)
+		}
+		complete = pos >= planned-1
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("models: planned cycle workout rows: %w", err)
+	}
+	if !complete {
+		return nil, nil
+	}
+	return dates, nil
 }
