@@ -55,7 +55,7 @@ let
         && base != ".vite";
     };
 
-    npmDepsHash = "sha256-YPbHWegvdR16iKZRjERop/0n7eTcwPXYocXfwygsokY=";
+    npmDepsHash = "sha256-/dyYJj3UtNwGR8KlcSjT1B8hAYNwKsUPrlV6iPbIOj8=";
 
     nodejs = nodejs_22;
 
@@ -86,7 +86,7 @@ buildGoModule {
 
   # Bump this when go.sum changes (set to lib.fakeHash to discover the
   # new value on the next build).
-  vendorHash = "sha256-gvgFOIpWwY63acjiPAsb6+3+tjHIkzovc/o/1vE/rFc=";
+  vendorHash = "sha256-ybCdUlcyqbWDu5RJvA4FnISOvfCnBOPBWAGLSeVFS1w=";
 
   subPackages = [ "cmd/replog" ];
 
