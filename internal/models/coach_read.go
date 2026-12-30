@@ -52,26 +52,19 @@ type CoachSession struct {
 	Exercises       []CoachExercise
 }
 
-// ProgramDayLabel is the "Week N Day D" label for the seq-th session of a
-// program (seq is 1-based). It uses the same week/day split as
-// GetPrescription. An empty string means the label cannot be derived.
-// ProgramPosition is the week and day for the seq-th session of a program.
-// Zero means the label cannot be derived.
-func ProgramPosition(seq, numWeeks, numDays int) (week, day int) {
+// ProgramPosition is the week and day for the seq-th session of a program
+// (seq is 1-based), split the way GetPrescription does. extends keeps
+// counting past numWeeks instead of wrapping (ADR 031). Zero means it cannot
+// be derived.
+func ProgramPosition(seq, numWeeks, numDays int, extends bool) (week, day int) {
 	if seq < 1 || numWeeks < 1 || numDays < 1 {
 		return 0, 0
 	}
-	cycle := numWeeks * numDays
-	position := (seq - 1) % cycle
-	return position/numDays + 1, position%numDays + 1
-}
-
-func ProgramDayLabel(seq, numWeeks, numDays int) string {
-	week, day := ProgramPosition(seq, numWeeks, numDays)
-	if week == 0 {
-		return ""
+	position := seq - 1
+	if !extends {
+		position %= numWeeks * numDays
 	}
-	return fmt.Sprintf("Week %d Day %d", week, day)
+	return position/numDays + 1, position%numDays + 1
 }
 
 // ListCoachSessions returns one page of resistance sessions for an athlete
@@ -109,6 +102,7 @@ func ListCoachSessions(ctx context.Context, db *sql.DB, athleteID int64, start, 
 		            )
 		       END,
 		       COALESCE(pt.id, 0), COALESCE(pt.num_weeks, 0), COALESCE(pt.num_days, 0),
+		       COALESCE(`+templateExtendsSQL+`, 0),
 		       w.program_week, w.program_day
 		  FROM workouts w
 		  LEFT JOIN athlete_programs ap ON ap.id = w.assignment_id
@@ -136,19 +130,19 @@ func ListCoachSessions(ctx context.Context, db *sql.DB, athleteID int64, start, 
 	for rows.Next() {
 		var s CoachSession
 		var seq, weeks, days int
+		var extends bool
 		var storedWeek, storedDay sql.NullInt64
-		if err := rows.Scan(&s.ID, &s.AthleteID, &s.Date, &s.Notes, &seq, &s.TemplateID, &weeks, &days, &storedWeek, &storedDay); err != nil {
+		if err := rows.Scan(&s.ID, &s.AthleteID, &s.Date, &s.Notes, &seq, &s.TemplateID, &weeks, &days, &extends, &storedWeek, &storedDay); err != nil {
 			return nil, false, fmt.Errorf("models: scan coach session: %w", err)
 		}
 		s.Date = isoDate(s.Date)
 		// A stored day wins (ADR 028); older rows keep the counted day.
 		if seq > 0 && storedWeek.Valid && storedDay.Valid {
 			s.Week, s.Day = int(storedWeek.Int64), int(storedDay.Int64)
-			s.ProgramDayLabel = ProgramDayLabelFor(s.Week, s.Day)
 		} else {
-			s.Week, s.Day = ProgramPosition(seq, weeks, days)
-			s.ProgramDayLabel = ProgramDayLabel(seq, weeks, days)
+			s.Week, s.Day = ProgramPosition(seq, weeks, days, extends)
 		}
+		s.ProgramDayLabel = ProgramDayLabelFor(s.Week, s.Day)
 		sessions = append(sessions, s)
 	}
 	if err := rows.Err(); err != nil {

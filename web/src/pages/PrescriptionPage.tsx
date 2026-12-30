@@ -12,7 +12,7 @@ import { groupBlocks, groupKind, memberLabel } from '@/lib/groups'
 import { distinctNotes, summarizeSets } from '@/lib/setSummary'
 import { CueNote } from '@/components/CueNote'
 import { Badge } from '@/components/ui/badge'
-import type { PrescriptionLineData, PrescriptionSetData } from '@/api/types'
+import type { PrescriptionData, PrescriptionLineData, PrescriptionSetData } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -85,6 +85,7 @@ export function PrescriptionPage() {
         description={prescription && (
           <>
             {prescription.program_name} · Week {prescription.current_week}, Day {prescription.current_day}
+            {prescription.current_week > prescription.num_weeks && ` (planned: ${prescription.num_weeks} weeks)`}
             {prescription.cycle_number > 1 && ` (Cycle ${prescription.cycle_number})`}
           </>
         )}
@@ -114,10 +115,10 @@ export function PrescriptionPage() {
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {Array.from({ length: prescription.num_weeks }, (_, w) =>
+              {weekOptions(prescription).map(week =>
                 Array.from({ length: prescription.num_days }, (_, d) => (
-                  <SelectItem key={`${w + 1}-${d + 1}`} value={`${w + 1}-${d + 1}`}>
-                    Week {w + 1}, Day {d + 1}
+                  <SelectItem key={`${week}-${d + 1}`} value={`${week}-${d + 1}`}>
+                    {`Week ${week}, Day ${d + 1}${week > prescription.num_weeks ? ' · extended' : ''}`}
                   </SelectItem>
                 )),
               )}
@@ -156,6 +157,19 @@ export function PrescriptionPage() {
       </QueryState>
     </div>
   )
+}
+
+// A session stored on a mistyped far-off week would otherwise list every week
+// up to it. Five years of extra weeks still list in full.
+const MAX_EXTENDED_WEEKS = 260
+
+/** Weeks to pick from: the planned ones, then any the program extends to. */
+function weekOptions({ num_weeks, last_week_option }: PrescriptionData): number[] {
+  const firstExtended = Math.max(num_weeks + 1, last_week_option - MAX_EXTENDED_WEEKS + 1)
+  return [
+    ...Array.from({ length: num_weeks }, (_, i) => i + 1),
+    ...Array.from({ length: Math.max(0, last_week_option - firstExtended + 1) }, (_, i) => firstExtended + i),
+  ]
 }
 
 /** Target load for a prescription line: "225 lb (75%)", "135 lb", or null for bodyweight. */

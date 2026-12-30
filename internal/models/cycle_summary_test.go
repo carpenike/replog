@@ -180,3 +180,63 @@ func TestTMSuggestion_IncrementLabel(t *testing.T) {
 		}
 	}
 }
+
+// A program that extends past its planned weeks has one reviewable cycle: the
+// planned weeks. Later sessions neither move the review nor renew a
+// suggestion the coach already answered (ADR 031).
+func TestGetCycleSummary_ExtendedWeeksKeepPlannedCycle(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	a, _ := CreateAthlete(ctx, db, "Test", "", "", "", "", "", "", sql.NullInt64{}, true)
+	squat, _ := CreateExercise(ctx, db, "Squat", "", "", "", 0)
+	tmpl := mustTemplate(t, ctx, db, &a.ID, "Weekly", 2, 2, true)
+	mustImportRow(t, db, tmpl, "[1,3]")
+	for day := 1; day <= 2; day++ {
+		if _, err := CreatePrescribedSet(ctx, db, tmpl, squat.ID, 1, day, 1, nil, ptrFloat(85), nil, 0, "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	SetProgressionRule(ctx, db, tmpl, squat.ID, 10)
+	SetTrainingMax(ctx, db, a.ID, squat.ID, 300, "2026-01-01", "")
+	ap, err := AssignProgram(ctx, db, a.ID, tmpl, "2026-01-05", "", "", "primary", "")
+	if err != nil || !ap.ExtendsPastWeeks {
+		t.Fatalf("assignment = %+v %v", ap, err)
+	}
+	log := func(date string, week, day int) {
+		t.Helper()
+		if _, err := CreateWorkoutOnDay(ctx, db, a.ID, date, "", ap.ID, week, day); err != nil {
+			t.Fatal(err)
+		}
+	}
+	summary := func(today string) *CycleSummary {
+		t.Helper()
+		s, err := GetCycleSummary(ctx, db, ap, mustParseDate(today))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	log("2026-01-05", 1, 1)
+	log("2026-01-07", 1, 2)
+	log("2026-01-12", 2, 1)
+	if s := summary("2026-01-15"); s != nil {
+		t.Fatalf("before the planned end = %+v", s)
+	}
+	// Week 2 Day 2 is skipped. Eight more sessions would be two more cycles.
+	for i, d := range []string{"2026-01-19", "2026-01-21", "2026-01-26", "2026-01-28", "2026-02-02", "2026-02-04", "2026-02-09", "2026-02-11"} {
+		log(d, 3+i/2, 1+i%2)
+	}
+	s := summary("2026-02-15")
+	if s == nil || s.CycleNumber != 1 || s.CycleStart != "2026-01-05" || s.CycleEnd != "2026-01-12" || len(s.Suggestions) != 1 || s.Suggestions[0].SuggestedTM != 310 {
+		t.Fatalf("planned cycle = %+v", s)
+	}
+	SetTrainingMax(ctx, db, a.ID, squat.ID, 310, "2026-01-20", "Cycle review bump")
+	if s = summary("2026-02-15"); s == nil || len(s.Suggestions) != 0 {
+		t.Fatalf("after the bump = %+v", s)
+	}
+	// Repeating a planned week later does not bring the suggestion back.
+	log("2026-02-16", 1, 2)
+	if s = summary("2026-02-20"); s == nil || s.CycleEnd != "2026-01-12" || len(s.Suggestions) != 0 {
+		t.Fatalf("after repeating week 1 = %+v", s)
+	}
+}

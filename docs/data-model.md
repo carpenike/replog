@@ -26,7 +26,7 @@ These were resolved interactively before schema design:
 
 10. **Three-tier access control: admin, coach, athlete.** Admins see and manage all athletes and users. Coaches see only athletes assigned to them (`coach_id`). Non-coach users (athletes) are linked to exactly one athlete and can only view/log/edit their own workouts. Roles overlap — an admin can also be a coach, and an athlete can also be a coach. The `is_admin` and `is_coach` flags on the users table control permissions.
 
-11. **Program templates are separate from the logbook.** The app's core is a logbook — it records what happened. Program templates layer on a prescription engine: coaches define templates (weeks × days × prescribed sets with percentages), assign them to athletes, and the app calculates today's target weights from training maxes. Each athlete can have one active primary program and any number of active supplemental programs, each with a day-of-week schedule. Position advances independently per program by counting completed workouts with the matching `assignment_id`. Replacing that assignment with a new version of the same lineage moves those workouts onto the new row (ADR 029). Cycles repeat automatically when all weeks × days are exhausted.
+11. **Program templates are separate from the logbook.** The app's core is a logbook — it records what happened. Program templates layer on a prescription engine: coaches define templates (weeks × days × prescribed sets with percentages), assign them to athletes, and the app calculates today's target weights from training maxes. Each athlete can have one active primary program and any number of active supplemental programs, each with a day-of-week schedule. Position advances independently per program by counting completed workouts with the matching `assignment_id`. Replacing that assignment with a new version of the same lineage moves those workouts onto the new row (ADR 029). Cycles repeat automatically when all weeks × days are exhausted, except an imported weekly cycle that stores only week 1 of several planned weeks: it goes on to the next week (ADR 031).
 
 12. **Foreign key delete behaviors are intentional.** Deleting an athlete cascades to their workouts, assignments, and training maxes. Deleting a user only unlinks their athlete profile (`SET NULL`). Deleting an exercise is restricted (`RESTRICT`) if it has been logged in any workout — prevents orphaned history.
 
@@ -403,6 +403,7 @@ erDiagram
         TEXT goal "nullable"
         DATETIME created_at
         DATETIME updated_at
+        INTEGER successor_id FK "nullable, same-lineage replacement"
     }
 
     progression_rules {
@@ -884,8 +885,10 @@ erDiagram
 | `goal`      | TEXT         | NULL                                 |
 | `created_at`| DATETIME     | NOT NULL DEFAULT CURRENT_TIMESTAMP   |
 | `updated_at`| DATETIME     | NOT NULL DEFAULT CURRENT_TIMESTAMP   |
+| `successor_id`| INTEGER    | NULL, FK → athlete_programs(id) ON DELETE SET NULL (migration `0030`) |
 
 - Links an athlete to a program template.
+- `successor_id` is the same-lineage assignment that replaced this one and took its workouts. A late backfill naming this row is stored there (ADR 031). NULL for any other replacement and for those made before migration `0030`; reactivating the row clears it.
 - `schedule`, when set, is a non-empty JSON array of unique ISO weekdays (`1` = Monday through `7` = Sunday). An omitted primary-program schedule is flexible; dates outside a stored schedule resolve as rest days.
 - `role` distinguishes primary programs (one active allowed) from supplemental programs (unlimited active).
 - `schedule` is a JSON array of ISO weekday numbers (1=Monday through 7=Sunday). NULL means "any day not claimed by another program" (default for primary). Supplementals must have a schedule.
@@ -894,7 +897,7 @@ erDiagram
 - Deactivation sets `active = 0`; reassignment creates a new row.
 - `start_date` is the reference point for which dates the assignment covers. Position advances by counting completed workouts with matching `assignment_id` on the `workouts` table (ADR 028). When a new version of the same lineage replaces the active assignment, those workouts are relinked to the new row in that transaction (ADR 029). A different lineage does not relink them.
 - `goal` holds a cycle-specific training goal ("increase squat TM by 10 lbs"). Nullable.
-- Program cycles repeat automatically when all weeks × days are exhausted.
+- Program cycles repeat automatically when all weeks × days are exhausted, except on a program that extends past its planned weeks (ADR 031).
 
 ### `progression_rules`
 

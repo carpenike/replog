@@ -60,20 +60,27 @@ func TestSlotFor_StoredThenCountFallback(t *testing.T) {
 
 func TestCalendarProgramWeek(t *testing.T) {
 	for _, c := range []struct {
-		date  string
-		weeks int
-		loop  bool
-		want  int
+		date    string
+		weeks   int
+		loop    bool
+		extends bool
+		want    int
 	}{
-		{"2026-11-06", 8, true, 1}, // Thursday start: Mon 2 – Sun 8 Nov is week 1
-		{"2026-11-08", 8, true, 1},
-		{"2026-11-09", 8, true, 2},
-		{"2026-11-20", 8, true, 3},
-		{"2026-11-09", 1, true, 1}, // a loop wraps
-		{"2026-11-09", 1, false, 0},
-		{"2026-11-04", 8, true, 0}, // before the start
+		{"2026-11-06", 8, true, false, 1}, // Thursday start: Mon 2 – Sun 8 Nov is week 1
+		{"2026-11-08", 8, true, false, 1},
+		{"2026-11-09", 8, true, false, 2},
+		{"2026-11-20", 8, true, false, 3},
+		{"2026-11-09", 1, true, false, 1}, // a loop wraps
+		{"2026-11-09", 1, false, false, 0},
+		{"2026-11-04", 8, true, false, 0}, // before the start
+		{"2026-12-28", 8, true, false, 1}, // a loop with its own weeks wraps
+		{"2026-12-27", 8, true, true, 8},  // an extending program keeps counting
+		{"2026-12-28", 8, true, true, 9},
+		{"2027-01-03", 8, true, true, 9},
+		{"2027-01-04", 8, true, true, 10},
+		{"2026-11-04", 8, true, true, 0},
 	} {
-		if got := CalendarProgramWeek("2026-11-05T00:00:00Z", c.date, c.weeks, c.loop); got != c.want {
+		if got := CalendarProgramWeek(&AthleteProgram{StartDate: "2026-11-05T00:00:00Z", NumWeeks: c.weeks, IsLoop: c.loop, ExtendsPastWeeks: c.extends}, c.date); got != c.want {
 			t.Errorf("%s weeks=%d loop=%v: %d, want %d", c.date, c.weeks, c.loop, got, c.want)
 		}
 	}

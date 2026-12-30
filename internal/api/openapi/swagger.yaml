@@ -581,7 +581,8 @@ definitions:
           stored on the session and plan-vs-done compares against that template
           day (ADR 028). program_week defaults to the Monday–Sunday week of the
           assignment the date falls in; with no program_day RepLog picks the next
-          day after the latest earlier stored one.
+          day after the latest earlier stored one. An imported weekly cycle that
+          repeats week 1 takes weeks past its planned length (ADR 031).
         example: 1
         type: integer
       session_rpe:
@@ -653,6 +654,12 @@ definitions:
         - given
         - derived
         type: string
+      requested_assignment_id:
+        description: |-
+          RequestedAssignmentID is set when the assignment asked for was replaced
+          by another version of the same program and its sessions moved:
+          assignment_id is where this session will be stored (ADR 031).
+        type: integer
       schedule:
         items:
           type: integer
@@ -2681,6 +2688,17 @@ definitions:
         - count
         - chosen
         type: string
+      extends_past_planned_weeks:
+        description: |-
+          ExtendsPastPlannedWeeks is true for an imported weekly cycle that
+          repeats week 1: weeks keep counting past num_weeks (ADR 031).
+        type: boolean
+      last_week_option:
+        description: |-
+          LastWeekOption is the last week to offer when choosing a program day:
+          num_weeks, or one past the latest of num_weeks, the default week, and
+          the calendar week when weeks extend. A chosen week does not change it.
+        type: integer
       lines:
         items:
           $ref: '#/definitions/api.PrescriptionLineResponse'
@@ -2688,8 +2706,9 @@ definitions:
       num_days:
         type: integer
       num_weeks:
-        description: NumWeeks/NumDays bound the program week/day a session can be
-          started on.
+        description: |-
+          NumWeeks is the planned length. NumWeeks/NumDays bound the program
+          week/day a session can be started on, unless ExtendsPastPlannedWeeks.
         type: integer
       program_name:
         type: string
@@ -5919,11 +5938,12 @@ paths:
       consumes:
       - application/json
       description: 'confirm must be true. Writes the previewed workout and all of
-        its sets in one transaction, linked to the previewed assignment. Refuses with
-        409 when a resistance session already exists on that date; nothing is merged
-        or replaced. The token works once: a replay is refused. Existing workouts
-        and sets are not touched. PRs and plan-vs-done are read from sets, so the
-        new session counts like a live-logged one.'
+        its sets in one transaction, linked to the previewed assignment, or to the
+        version of the same program that has since replaced it and taken its sessions
+        (assignment_id says which). Refuses with 409 when a resistance session already
+        exists on that date; nothing is merged or replaced. The token works once:
+        a replay is refused. Existing workouts and sets are not touched. PRs and plan-vs-done
+        are read from sets, so the new session counts like a live-logged one.'
       parameters:
       - description: Athlete ID
         in: path
@@ -5971,8 +5991,8 @@ paths:
         template_version, plus program_week/program_day) checked against the athlete''s
         assignment, optional session_rpe and notes, and the sets in set_order. weight_lbs
         null is bodyweight; warmup marks a non-working set. Returns the session as
-        it would be stored, warnings (unknown_exercise, off_schedule, program_day_mismatch,
-        later_sessions_shift, cycle_complete, unlinked, duplicate) and, when can_confirm
+        it would be stored, warnings (unknown_exercise, off_schedule, later_sessions_shift,
+        cycle_complete, moved_to_successor, unlinked, duplicate) and, when can_confirm
         is true, a preview_token that works once within 15 minutes. A session already
         on that date sets duplicate_session_id and no token is issued. Does not write.'
       parameters:
@@ -7117,7 +7137,8 @@ paths:
   /athletes/{id}/prescription:
     get:
       description: Returns the day's prescribed sets from the athlete's active program
-        (if any), with TM-resolved weights.
+        (if any), with TM-resolved weights. An imported weekly cycle that repeats
+        week 1 also accepts weeks past num_weeks (extends_past_planned_weeks).
       parameters:
       - description: Athlete ID
         in: path
@@ -7987,7 +8008,9 @@ paths:
         to today if omitted. link_program (implied by from_prescription or program_day)
         links the workout to the program assigned on its date and stores its program
         week/day: program_week/program_day when sent (checked against the template),
-        otherwise the next day the prescription shows (ADR 028).'
+        otherwise the next day the prescription shows (ADR 028). An imported weekly
+        cycle that repeats week 1 accepts and derives weeks past its planned length
+        (ADR 031).'
       parameters:
       - description: Athlete ID
         in: path

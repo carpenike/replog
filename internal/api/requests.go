@@ -54,8 +54,8 @@ type WorkoutRequest struct {
 	// the next day after the latest earlier session (the default the
 	// prescription shows). program_week needs program_day; program_day
 	// alone uses the Monday–Sunday week of the assignment the date is in.
-	ProgramWeek int `json:"program_week,omitempty" example:"2" jsonschema:"Program week to store. Needs program_day. Defaults to the calendar week of the assignment."`
-	ProgramDay  int `json:"program_day,omitempty" example:"1" jsonschema:"Program day to store. Defaults to the next day RepLog would prescribe."`
+	ProgramWeek *int `json:"program_week,omitempty" example:"2" jsonschema:"Program week to store. Needs program_day. Defaults to the calendar week of the assignment."`
+	ProgramDay  *int `json:"program_day,omitempty" example:"1" jsonschema:"Program day to store. Defaults to the next day RepLog would prescribe."`
 }
 
 // WorkoutSetRequest is the body for POST /api/athletes/{id}/workouts/{workoutID}/sets.

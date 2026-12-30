@@ -1,6 +1,6 @@
 # ADR 028 — Stored Program Day
 
-> Status: **Accepted** · Date: 2026-11-23 · Assignment link amended 2026-12-01 by [ADR 029](029-same-lineage-relink.md)
+> Status: **Accepted** · Date: 2026-11-23 · Assignment link amended 2026-12-01 by [ADR 029](029-same-lineage-relink.md) · Weeks past the planned length amended 2026-12-30 by [ADR 031](031-extended-weekly-cycles.md)
 
 ## Context
 
@@ -29,7 +29,9 @@ so live sessions never advanced the program at all.
   rows. Plan-vs-done reports the source as `day_source`.
 - A template that stores prescribed sets for week 1 only (an imported
   weekly cycle such as Phase One, 8 weeks × 3 days) repeats week 1: week 3
-  day 2 reads week 1 day 2's prescription (`TemplateWeekFor`).
+  day 2 reads week 1 day 2's prescription (`TemplateWeekFor`). An imported
+  one planned for more than one week does not wrap or stop at `num_weeks`:
+  week 9 follows week 8 (ADR 031).
 - Backfill (`program_week`/`program_day`): the day sent is validated (week
   1..num_weeks, day 1..num_days, and the template has prescribed sets for
   it) and stored. `program_week` without `program_day` is 400;

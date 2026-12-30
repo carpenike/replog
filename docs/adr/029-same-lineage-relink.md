@@ -1,6 +1,6 @@
 # ADR 029 — Same-lineage replacement keeps program position
 
-> Status: **Accepted** · Date: 2026-12-01
+> Status: **Accepted** · Date: 2026-12-01 · Successor link added 2026-12-30 by [ADR 031](031-extended-weekly-cycles.md)
 
 ## Context
 
@@ -44,7 +44,8 @@ counts one assignment. Both the browser assign route and
 - Plan-vs-done, the coach position, and the cycle count follow the
   carried sessions because they follow `assignment_id`.
 - The deactivated assignment no longer has those sessions. History still
-  shows the stored week and day.
+  shows the stored week and day. The assignment records the row that took
+  them (`successor_id`), so a late backfill naming it follows them (ADR 031).
 - A later assignment of a different lineage starts empty. Assigning this
   lineage again after that also starts empty, because the active row being
   replaced is the other lineage.

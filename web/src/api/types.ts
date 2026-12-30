@@ -482,8 +482,13 @@ export interface PrescriptionData {
   current_week: number;
   current_day: number;
   cycle_number: number;
+  /** Planned length. Weeks can go past it when extends_past_planned_weeks. */
   num_weeks: number;
   num_days: number;
+  /** An imported weekly cycle: later weeks repeat week 1 (ADR 031). */
+  extends_past_planned_weeks: boolean;
+  /** Last week to offer in the picker; does not depend on the chosen week. */
+  last_week_option: number;
   /** stored | next_after_stored | count | chosen */
   day_source: string;
   lines: PrescriptionLineData[];

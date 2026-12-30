@@ -1,6 +1,6 @@
 # ADR 027 — Session Backfill
 
-> Status: **Accepted** · Date: 2026-11-22 · Token storage amended 2026-12-01 by [ADR 030](030-confirm-grants.md)
+> Status: **Accepted** · Date: 2026-11-22 · Token storage amended 2026-12-01 by [ADR 030](030-confirm-grants.md) · Replaced assignments amended 2026-12-30 by [ADR 031](031-extended-weekly-cycles.md)
 
 ## Context
 
@@ -30,7 +30,9 @@ atomic, and does not check the program link or a duplicate date.
   `template_id` and `template_version` must match that assignment's
   template. A template without an assignment resolves to the athlete's
   latest assignment of that template starting on or before the date. A
-  date before the assignment's start is 400.
+  date before the assignment's start is 400. The assignment need not be
+  active. If a same-lineage version replaced it and took its sessions, the
+  session is stored on that version, and preview says so (ADR 031).
 - *Superseded by [ADR 028](028-stored-program-day.md): the program
   week/day is now stored on the session, and a `program_day` sent is the
   day stored, with no `program_day_mismatch` warning.* A session's program

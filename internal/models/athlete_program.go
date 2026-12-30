@@ -41,6 +41,14 @@ type AthleteProgram struct {
 	NumWeeks     int
 	NumDays      int
 	IsLoop       bool
+	// ExtendsPastWeeks is true when weeks keep counting past NumWeeks on
+	// week 1's prescription (templateExtendsSQL, ADR 031). NumWeeks stays
+	// the planned length.
+	ExtendsPastWeeks bool
+	// CalendarStart is the start date week 1 is counted from on a program
+	// that extends: StartDate, or the start of the first same-lineage
+	// assignment when this one carried sessions from before it began.
+	CalendarStart string
 }
 
 // ScheduleDays parses the Schedule JSON into a slice of weekday numbers (1=Mon..7=Sun).
@@ -246,6 +254,14 @@ func ReplaceProgram(ctx context.Context, db *sql.DB, athleteID, templateID int64
 	if err := relinkWorkouts(ctx, tx, athleteID, id, relinkFrom); err != nil {
 		return nil, err
 	}
+	// A late backfill naming the replaced row follows its sessions (ADR 031).
+	for _, from := range relinkFrom {
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE athlete_programs SET successor_id = ? WHERE id = ? AND athlete_id = ?`, id, from, athleteID,
+		); err != nil {
+			return nil, fmt.Errorf("models: record successor of assignment %d: %w", from, err)
+		}
+	}
 
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("models: replace program commit: %w", err)
@@ -348,19 +364,56 @@ func relinkWorkouts(ctx context.Context, tx *sql.Tx, athleteID, newAssignmentID 
 	return nil
 }
 
+// successorAssignmentID follows recorded same-lineage replacements from id to
+// the assignment that holds its sessions now, or returns id when there is
+// none. ReplaceProgram records a successor only when it moves the sessions,
+// so the chain never enters another lineage. A successor is always a newer
+// row, so the walk ends.
+func successorAssignmentID(ctx context.Context, q queryer, id int64) (int64, error) {
+	var last int64
+	if err := q.QueryRowContext(ctx, `
+		WITH RECURSIVE chain(id) AS (
+		    SELECT ?
+		    UNION
+		    SELECT ap.successor_id FROM athlete_programs ap JOIN chain ON ap.id = chain.id
+		     WHERE ap.successor_id IS NOT NULL
+		)
+		SELECT MAX(id) FROM chain`, id,
+	).Scan(&last); err != nil {
+		return 0, fmt.Errorf("models: successor of assignment %d: %w", id, err)
+	}
+	return last, nil
+}
+
 // scanAthleteProgram scans a row into an AthleteProgram (shared by all query functions).
 func scanAthleteProgram(scanner interface{ Scan(...any) error }) (*AthleteProgram, error) {
 	ap := &AthleteProgram{}
 	err := scanner.Scan(&ap.ID, &ap.AthleteID, &ap.TemplateID, &ap.StartDate, &ap.Active,
 		&ap.DeactivatedAt, &ap.Role, &ap.Schedule, &ap.Notes, &ap.Goal,
-		&ap.CreatedAt, &ap.UpdatedAt, &ap.TemplateName, &ap.NumWeeks, &ap.NumDays, &ap.IsLoop)
+		&ap.CreatedAt, &ap.UpdatedAt, &ap.TemplateName, &ap.NumWeeks, &ap.NumDays, &ap.IsLoop, &ap.ExtendsPastWeeks, &ap.CalendarStart)
 	return ap, err
 }
 
 // athleteProgramColumns is the shared SELECT list for athlete_programs queries.
 const athleteProgramColumns = `ap.id, ap.athlete_id, ap.template_id, ap.start_date, ap.active,
 		        ap.deactivated_at, ap.role, ap.schedule, ap.notes, ap.goal,
-		        ap.created_at, ap.updated_at, pt.name, pt.num_weeks, pt.num_days, pt.is_loop`
+		        ap.created_at, ap.updated_at, pt.name, pt.num_weeks, pt.num_days, pt.is_loop,
+		        ` + templateExtendsSQL + `,
+		        ` + calendarStartSQL
+
+// calendarStartSQL is the start date calendar weeks count from. A same-
+// lineage replacement that took over earlier sessions goes on from their
+// weeks (ADR 029), so its calendar week does too: it counts from the first
+// assignment in the successor chain. Only programs that extend read it.
+const calendarStartSQL = `CASE WHEN EXISTS (
+		            SELECT 1 FROM workouts w WHERE w.assignment_id = ap.id AND date(w.date) < date(ap.start_date))
+		        THEN (WITH RECURSIVE chain(id) AS (
+		                  SELECT ap.id
+		                  UNION
+		                  SELECT prev.id FROM athlete_programs prev JOIN chain ON prev.successor_id = chain.id
+		              )
+		              SELECT MIN(date(c.start_date)) FROM athlete_programs c JOIN chain ON chain.id = c.id)
+		        ELSE date(ap.start_date) END`
 
 // GetAthleteProgramByID retrieves an athlete program by primary key.
 func GetAthleteProgramByID(ctx context.Context, db *sql.DB, id int64) (*AthleteProgram, error) {
@@ -473,10 +526,12 @@ func DeactivateProgram(ctx context.Context, db *sql.DB, athleteProgramID int64) 
 	return nil
 }
 
-// ReactivateProgram reactivates a deactivated athlete program assignment.
+// ReactivateProgram reactivates a deactivated athlete program assignment. It
+// is in use again, so backfills naming it stay on it: its successor is
+// cleared.
 func ReactivateProgram(ctx context.Context, db *sql.DB, athleteProgramID int64) error {
 	_, err := db.ExecContext(ctx,
-		`UPDATE athlete_programs SET active = 1, deactivated_at = NULL WHERE id = ?`,
+		`UPDATE athlete_programs SET active = 1, deactivated_at = NULL, successor_id = NULL WHERE id = ?`,
 		athleteProgramID,
 	)
 	if err != nil {
@@ -485,15 +540,31 @@ func ReactivateProgram(ctx context.Context, db *sql.DB, athleteProgramID int64) 
 	return nil
 }
 
-// DeleteAthleteProgram removes an athlete program assignment entirely.
+// DeleteAthleteProgram removes an athlete program assignment entirely. Rows
+// it succeeded point past it to its own successor, if any.
 func DeleteAthleteProgram(ctx context.Context, db *sql.DB, athleteProgramID int64) error {
-	result, err := db.ExecContext(ctx, `DELETE FROM athlete_programs WHERE id = ?`, athleteProgramID)
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("models: delete athlete program begin tx: %w", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE athlete_programs
+		    SET successor_id = (SELECT gone.successor_id FROM athlete_programs gone WHERE gone.id = ?)
+		  WHERE successor_id = ?`, athleteProgramID, athleteProgramID,
+	); err != nil {
+		return fmt.Errorf("models: bypass deleted assignment %d: %w", athleteProgramID, err)
+	}
+	result, err := tx.ExecContext(ctx, `DELETE FROM athlete_programs WHERE id = ?`, athleteProgramID)
 	if err != nil {
 		return fmt.Errorf("models: delete athlete program %d: %w", athleteProgramID, err)
 	}
 	n, _ := result.RowsAffected()
 	if n == 0 {
 		return ErrNotFound
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("models: delete athlete program commit: %w", err)
 	}
 	return nil
 }
