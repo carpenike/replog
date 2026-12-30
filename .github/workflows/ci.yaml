@@ -165,7 +165,7 @@ jobs:
       # bumps in go.mod will be enforced here too.
       - name: govulncheck (Go)
         env:
-          # setup-go installed the go.mod toolchain (1.27.4). Stay on it.
+          # setup-go installed the go.mod toolchain (1.27.5). Stay on it.
           # golang.org/x/vuln@v1.10.0 declares go 1.26, and an older `go`
           # binary would download Go 1.26 to compile govulncheck.
           GOTOOLCHAIN: local

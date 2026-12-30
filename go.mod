@@ -1,10 +1,10 @@
 module github.com/carpenike/replog
 
 // Minimum toolchain. The patch is part of the requirement so builds
-// pick up the stdlib security fixes through go1.27.4 (the 1.25.12 set
+// pick up the stdlib security fixes through go1.27.5 (the 1.25.12 set
 // plus everything fixed on the 1.26 and 1.27 lines since). `go mod tidy`
 // drops a toolchain line that repeats this version.
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/alexedwards/scs/sqlite3store v0.0.0-20251002162104-209de6e426de
@@ -12,7 +12,7 @@ require (
 	github.com/containrrr/shoutrrr v0.8.0
 	github.com/coreos/go-oidc/v3 v3.18.0
 	github.com/go-chi/chi/v5 v5.2.5
-	github.com/go-jose/go-jose/v4 v4.1.4
+	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/pressly/goose/v3 v3.26.0
 	golang.org/x/crypto v0.45.0
 	golang.org/x/oauth2 v0.36.0
