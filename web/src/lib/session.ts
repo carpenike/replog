@@ -3,7 +3,7 @@
 // mapping logged sets onto rows, warm-up rows, superset rounds, and the
 // rep / RIR target labels. No React or API calls so the rules are tested.
 
-import type { ExerciseGroup, ExerciseSwap, PrescriptionLineData, PrescriptionSetData, WorkoutSet } from '@/api/types'
+import type { ExerciseGroup, ExerciseSwap, PrescriptionLineData, PrescriptionSetData, WeightSuggestionData, WorkoutSet } from '@/api/types'
 import { isWarmup } from './records'
 import { normalizeGroupKey } from './groups'
 
@@ -34,6 +34,8 @@ export interface Section {
   swap?: ExerciseSwap
   /** The prescribed exercise id, which differs from exerciseId after a swap. */
   prescribedExerciseId?: number
+  /** Suggested weight for the prescribed exercise; dropped after a swap. */
+  suggestion?: WeightSuggestionData | null
 }
 
 export type Row =
@@ -92,6 +94,7 @@ export function buildSections(
       ...split(groupsByEx.get(exerciseId)?.sets ?? []),
       swap,
       prescribedExerciseId: line.exercise_id,
+      suggestion: swap ? null : line.suggestion,
     })
   }
   for (const g of groups) {
@@ -237,4 +240,17 @@ export function effortLabel(s: Pick<PrescriptionSetData, 'rir_min' | 'rir_max' |
   if (lo != null && hi != null) return lo === hi ? `RIR ${lo}` : `RIR ${Math.min(lo, hi)}–${Math.max(lo, hi)}`
   if (s.prescribed_rpe != null) return `RPE ${s.prescribed_rpe}`
   return null
+}
+
+/** Why a weight is suggested, in the words of reps first, then weight. */
+export function suggestionReason(s: Pick<WeightSuggestionData, 'action'>, sets: Pick<PrescriptionSetData, 'reps' | 'reps_max' | 'non_working'>[]): string {
+  const range = sets.find(p => !p.non_working)
+  switch (s.action) {
+    case 'add_weight':
+      return `every set hit ${range?.reps_max ?? 'the top reps'} last time`
+    case 'reach_range':
+      return `same weight until every set reaches ${range?.reps ?? 'the rep range'}`
+    default:
+      return `same weight, build to ${range?.reps_max ?? 'the top reps'} on every set`
+  }
 }

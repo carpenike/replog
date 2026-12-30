@@ -4986,7 +4986,7 @@ export interface paths {
         };
         /**
          * Today's prescription
-         * @description Returns the day's prescribed sets from the athlete's active program (if any), with TM-resolved weights. An imported weekly cycle that repeats week 1 also accepts weeks past num_weeks (extends_past_planned_weeks).
+         * @description Returns the day's prescribed sets from the athlete's active program (if any), with TM-resolved weights. When the program states double progression, a line without a prescribed load can carry a suggested weight from the last session. An imported weekly cycle that repeats week 1 also accepts weeks past num_weeks (extends_past_planned_weeks).
          */
         get: {
             parameters: {
@@ -12724,6 +12724,12 @@ export interface components {
              */
             group_key?: string;
             sets?: components["schemas"]["api.PrescriptionSetResponse"][];
+            /**
+             * @description Suggestion is a weight worked out from the last session. It is only
+             *     present when the program states double progression and prescribes no
+             *     load for this exercise (ADR 032).
+             */
+            suggestion?: components["schemas"]["api.WeightSuggestionResponse"];
             training_max?: number;
         };
         "api.PrescriptionResponse": {
@@ -13312,6 +13318,20 @@ export interface components {
         "api.WeekPreview": {
             days?: components["schemas"]["api.DayPreview"][];
             week?: number;
+        };
+        "api.WeightSuggestionResponse": {
+            /**
+             * @description Action says why: add_weight (every set reached the top of the range),
+             *     add_reps (keep the weight, add reps), or reach_range (keep the weight
+             *     until the sets reach the bottom of the range).
+             * @enum {string}
+             */
+            action?: "add_weight" | "add_reps" | "reach_range";
+            /** @description YYYY-MM-DD */
+            last_date?: string;
+            last_weight?: number;
+            /** @description Weight is in the logging unit. */
+            weight?: number;
         };
         "api.WhiteboardAthlete": {
             athlete_id?: number;

@@ -40,6 +40,8 @@ three ways:
 3. **In code:** features that would let the app advance a training max,
    progress a tier, or approve a workout *without* a human in the loop are
    out of bounds. If a spec drifts toward automated coaching, flag it.
+   A suggested weight (ADR 032) is allowed only because the coach's program
+   states the rule and the athlete chooses whether to use it.
 
 These athletes are kids in a family training program. Conservative,
 human-in-the-loop defaults are the right defaults — always.

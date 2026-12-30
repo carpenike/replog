@@ -68,6 +68,8 @@ type PrescriptionLine struct {
 	// GroupKey is the superset/circuit group of the line's first grouped
 	// set (A, B, ...); empty when the exercise is not grouped.
 	GroupKey sql.NullString
+	// Suggestion is set by AddWeightSuggestions; nil otherwise.
+	Suggestion *WeightSuggestion
 }
 
 // PercentageLabel returns a formatted string like "75%" or empty if nil.

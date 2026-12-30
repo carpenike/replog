@@ -116,14 +116,17 @@ export function solvePlates(target: number, inv: PlateInventory, unit: WeightUni
   const targetKg = toKg(Math.max(0, target), unit)
   const barKg = emptyBarKg(inv)
   const half = (targetKg - barKg) / 2
+  // Loadable weights are shown rounded to 0.1, so 52.5 kg reads 115.7 lb, a
+  // hair under its real 115.74. Fit with that rounding or it solves to 52.25.
+  const slack = toKg(0.05, unit) / 2
   const belowBar = half < -EPS
   const plates = sortedPlates(inv)
   let side = { perSide: [] as PlateLoad[], remaining: half, sideKg: 0 }
   if (!belowBar) {
-    side = greedyPerSide(half, plates)
+    side = greedyPerSide(half + slack, plates)
     const leadFirst = plates.filter(p => p.kg <= LEAD_PLATE_MAX_KG)
     if (leadFirst.length < plates.length) {
-      const alt = greedyPerSide(half, leadFirst)
+      const alt = greedyPerSide(half + slack, leadFirst)
       if (alt.sideKg >= side.sideKg - EPS) side = alt
     }
   }
@@ -141,7 +144,7 @@ export function solvePlates(target: number, inv: PlateInventory, unit: WeightUni
     belowBar,
     // Greedy takes any plate that fits while stock lasts, so a remainder of
     // at least the smallest plate means the fitting sizes ran out.
-    overCapacity: !belowBar && smallest > 0 && remaining >= smallest - EPS,
+    overCapacity: !belowBar && smallest > 0 && remaining - slack >= smallest - EPS,
   }
 }
 

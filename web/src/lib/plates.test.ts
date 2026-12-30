@@ -51,8 +51,8 @@ describe('the home kg inventory', () => {
   it('loads the heaviest loadable weight at or under every target', () => {
     const totals = loadableTotalsKg(KG_COMPETITION)
     for (let target = 45; target <= 497; target += 0.5) {
-      const kg = target / 2.20462
-      const best = totals.filter(t => t <= kg + 1e-6).at(-1)!
+      // "At or under" as shown: 22 kg reads 48.5 lb, so it answers 48.5.
+      const best = totals.filter(t => round1(fromKg(t, 'lbs')) <= target).at(-1)!
       expect(solvePlates(target, KG_COMPETITION, 'lbs').loadedKg).toBeCloseTo(best, 6)
     }
   })
@@ -67,6 +67,13 @@ describe('the home kg inventory', () => {
 })
 
 describe('solvePlates', () => {
+  it('solves every loadable weight, as shown rounded to 0.1, back to itself', () => {
+    expect(solvePlates(115.7, KG_COMPETITION, 'lbs').loadedKg).toBeCloseTo(52.5, 6)
+    for (const kg of loadableTotalsKg(KG_COMPETITION)) {
+      expect(solvePlates(round1(fromKg(kg, 'lbs')), KG_COMPETITION, 'lbs').loaded).toBe(round1(fromKg(kg, 'lbs')))
+    }
+  })
+
   it('loads 225 lb on a 20 kg bar with kg plates and reports the real weight', () => {
     const s = solvePlates(225, KG_COMPETITION, 'lbs')
     expect(s.perSide).toEqual([
@@ -144,7 +151,7 @@ describe('leading with 20s, not the 25 kg plate', () => {
   it('still loads the heaviest weight at or under every target', () => {
     const totals = loadableTotalsKg(KG_COMPETITION)
     for (let target = 45; target <= 497; target += 0.5) {
-      const best = totals.filter(t => t <= target / 2.20462 + 1e-6).at(-1)!
+      const best = totals.filter(t => round1(fromKg(t, 'lbs')) <= target).at(-1)!
       expect(solvePlates(target, KG_COMPETITION, 'lbs').loadedKg).toBeCloseTo(best, 6)
     }
   })
