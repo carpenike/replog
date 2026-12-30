@@ -55,7 +55,7 @@ let
         && base != ".vite";
     };
 
-    npmDepsHash = "sha256-YPbHWegvdR16iKZRjERop/0n7eTcwPXYocXfwygsokY=";
+    npmDepsHash = "sha256-/dyYJj3UtNwGR8KlcSjT1B8hAYNwKsUPrlV6iPbIOj8=";
 
     nodejs = nodejs_22;
 
