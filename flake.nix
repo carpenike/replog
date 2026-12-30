@@ -8,8 +8,8 @@
     # if your consumer is on a different channel.
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.11";
     # Go toolchain only. nixos-25.11's `go` stops on the 1.25 line.
-    # nixos-26.05 carries go 1.27.4. Keep this input independent of
-    # `nixpkgs.follows` so a consumer on 25.11 still builds with 1.27.4.
+    # nixos-26.05 carries go 1.27.5. Keep this input independent of
+    # `nixpkgs.follows` so a consumer on 25.11 still builds with 1.27.5.
     nixpkgs-go.url = "github:NixOS/nixpkgs/nixos-26.05";
     flake-utils.url = "github:numtide/flake-utils";
   };
@@ -73,7 +73,7 @@
       devShells = forAllSystems ({ pkgs, pkgsGo, ... }: {
         default = pkgs.mkShell {
           packages = [
-            # go_1_27 is 1.27.4 on nixos-26.05. The default `go`
+            # go_1_27 is 1.27.5 on nixos-26.05. The default `go`
             # attribute there is still 1.26, which cannot be the
             # toolchain this module requires. gopls and golangci-lint
             # from the same channel understand the 1.27 module.
