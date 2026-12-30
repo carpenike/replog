@@ -475,6 +475,19 @@ export interface PrescriptionLineData {
   training_max?: number | null;
   group_key?: string | null;
   sets: PrescriptionSetData[];
+  suggestion?: WeightSuggestionData | null;
+}
+
+/**
+ * A weight worked out from the last session by the program's own double
+ * progression rule (ADR 032). Advice only; it is not a prescribed load.
+ */
+export interface WeightSuggestionData {
+  weight: number;
+  /** add_weight | add_reps | reach_range */
+  action: string;
+  last_weight: number;
+  last_date: string;
 }
 
 export interface PrescriptionData {

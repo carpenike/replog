@@ -20,6 +20,23 @@ type PrescriptionLineResponse struct {
 	// belongs to; lines that share a key are done as one linked group.
 	GroupKey *string                   `json:"group_key,omitempty"`
 	Sets     []PrescriptionSetResponse `json:"sets"`
+	// Suggestion is a weight worked out from the last session. It is only
+	// present when the program states double progression and prescribes no
+	// load for this exercise (ADR 032).
+	Suggestion *WeightSuggestionResponse `json:"suggestion,omitempty"`
+}
+
+// WeightSuggestionResponse is advice the athlete can ignore. It is never
+// stored and does not change the program or a training max.
+type WeightSuggestionResponse struct {
+	// Weight is in the logging unit.
+	Weight float64 `json:"weight"`
+	// Action says why: add_weight (every set reached the top of the range),
+	// add_reps (keep the weight, add reps), or reach_range (keep the weight
+	// until the sets reach the bottom of the range).
+	Action     string  `json:"action" enums:"add_weight,add_reps,reach_range"`
+	LastWeight float64 `json:"last_weight"`
+	LastDate   string  `json:"last_date"` // YYYY-MM-DD
 }
 
 // PrescriptionSetResponse is a single prescribed set with resolved target weight.
@@ -71,7 +88,7 @@ type PrescriptionResponse struct {
 // GetPrescription returns today's workout prescription for an athlete.
 //
 //	@Summary      Today's prescription
-//	@Description  Returns the day's prescribed sets from the athlete's active program (if any), with TM-resolved weights. An imported weekly cycle that repeats week 1 also accepts weeks past num_weeks (extends_past_planned_weeks).
+//	@Description  Returns the day's prescribed sets from the athlete's active program (if any), with TM-resolved weights. When the program states double progression, a line without a prescribed load can carry a suggested weight from the last session. An imported weekly cycle that repeats week 1 also accepts weeks past num_weeks (extends_past_planned_weeks).
 //	@Tags         Athletes
 //	@Produce      json
 //	@Param        id    path      int  true   "Athlete ID"
@@ -90,8 +107,10 @@ func (h *Handlers) GetPrescription(w http.ResponseWriter, r *http.Request) {
 
 	// Resolve which program assignment applies today.
 	tz := "America/New_York"
+	unit := models.DefaultWeightUnit
 	if prefs := middleware.PrefsFromContext(r.Context()); prefs != nil {
 		tz = prefs.Timezone
+		unit = prefs.WeightUnit
 	}
 
 	program, err := models.ResolveAssignment(r.Context(), h.DB, athleteID, time.Now(), tz)
@@ -144,6 +163,11 @@ func (h *Handlers) GetPrescription(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Advice only: the prescription is still served without it.
+	if err := models.AddWeightSuggestions(r.Context(), h.DB, prescription, todayInUserTZ(r), unit); err != nil {
+		log.Printf("api: weight suggestions for athlete %d: %v", athleteID, err)
+	}
+
 	lines := prescriptionLinesFromModel(prescription.Lines)
 
 	WriteJSON(w, http.StatusOK, PrescriptionResponse{
@@ -192,6 +216,9 @@ func prescriptionLinesFromModel(in []*models.PrescriptionLine) []PrescriptionLin
 			TrainingMax:  line.TrainingMax,
 			GroupKey:     nullStr(line.GroupKey),
 			Sets:         sets,
+		}
+		if s := line.Suggestion; s != nil {
+			lines[i].Suggestion = &WeightSuggestionResponse{Weight: s.Weight, Action: s.Action, LastWeight: s.LastWeight, LastDate: s.LastDate}
 		}
 	}
 	return lines

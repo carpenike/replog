@@ -2666,6 +2666,13 @@ definitions:
         items:
           $ref: '#/definitions/api.PrescriptionSetResponse'
         type: array
+      suggestion:
+        allOf:
+        - $ref: '#/definitions/api.WeightSuggestionResponse'
+        description: |-
+          Suggestion is a weight worked out from the last session. It is only
+          present when the program states double progression and prescribes no
+          load for this exercise (ADR 032).
       training_max:
         type: number
     type: object
@@ -3647,6 +3654,27 @@ definitions:
         type: array
       week:
         type: integer
+    type: object
+  api.WeightSuggestionResponse:
+    properties:
+      action:
+        description: |-
+          Action says why: add_weight (every set reached the top of the range),
+          add_reps (keep the weight, add reps), or reach_range (keep the weight
+          until the sets reach the bottom of the range).
+        enum:
+        - add_weight
+        - add_reps
+        - reach_range
+        type: string
+      last_date:
+        description: YYYY-MM-DD
+        type: string
+      last_weight:
+        type: number
+      weight:
+        description: Weight is in the logging unit.
+        type: number
     type: object
   api.WhiteboardAthlete:
     properties:
@@ -7137,8 +7165,10 @@ paths:
   /athletes/{id}/prescription:
     get:
       description: Returns the day's prescribed sets from the athlete's active program
-        (if any), with TM-resolved weights. An imported weekly cycle that repeats
-        week 1 also accepts weeks past num_weeks (extends_past_planned_weeks).
+        (if any), with TM-resolved weights. When the program states double progression,
+        a line without a prescribed load can carry a suggested weight from the last
+        session. An imported weekly cycle that repeats week 1 also accepts weeks past
+        num_weeks (extends_past_planned_weeks).
       parameters:
       - description: Athlete ID
         in: path

@@ -10,6 +10,7 @@ import { QueryState } from '@/components/QueryState'
 import { cn, formatDate, formatWeight, localDateISO } from '@/lib/utils'
 import { groupBlocks, groupKind, memberLabel } from '@/lib/groups'
 import { distinctNotes, summarizeSets } from '@/lib/setSummary'
+import { suggestionReason } from '@/lib/session'
 import { CueNote } from '@/components/CueNote'
 import { Badge } from '@/components/ui/badge'
 import type { PrescriptionData, PrescriptionLineData, PrescriptionSetData } from '@/api/types'
@@ -210,6 +211,12 @@ function PrescriptionLineCard({ line, member }: { line: PrescriptionLineData; me
             </li>
           ))}
         </ul>
+        {line.suggestion && (
+          <p className="text-xs text-muted-foreground">
+            Suggested: <span className="font-semibold text-foreground">{formatWeight(line.suggestion.weight)}</span>
+            {' · '}{suggestionReason(line.suggestion, line.sets)}
+          </p>
+        )}
         {notes.map(n => <CueNote key={n} text={n} />)}
       </CardContent>
     </Card>

@@ -8,6 +8,7 @@ import {
   firstWorkingTarget,
   interleaveRounds,
   repTargetLabel,
+  suggestionReason,
   roundComplete,
   sessionProgress,
 } from './session'
@@ -136,5 +137,24 @@ describe('target labels', () => {
     expect(effortLabel({ rir_max: 1 })).toBe('RIR 1')
     expect(effortLabel({ prescribed_rpe: 8 })).toBe('RPE 8')
     expect(effortLabel({})).toBeNull()
+  })
+})
+
+describe('weight suggestions', () => {
+  const suggestion = { weight: 115.7, action: 'add_weight', last_weight: 110, last_date: '2026-01-05' }
+  const line = { exercise_id: 1, exercise_name: 'Bench', suggestion, sets: [{ set_number: 1, reps: 5, reps_max: 8, rep_type: 'reps' }] }
+
+  it('keeps the suggestion on its own lift and drops it after a swap', () => {
+    expect(buildSections([line], [], [])[0].suggestion).toEqual(suggestion)
+    const swap: ExerciseSwap = {
+      id: 1, workout_id: 1, from_exercise_id: 1, from_exercise_name: 'Bench', to_exercise_id: 2, to_exercise_name: 'Push-up', created_at: '',
+    }
+    expect(buildSections([line], [], [swap])[0].suggestion).toBeNull()
+  })
+
+  it('says why in the terms of the rep range', () => {
+    expect(suggestionReason({ action: 'add_weight' }, line.sets)).toBe('every set hit 8 last time')
+    expect(suggestionReason({ action: 'add_reps' }, line.sets)).toBe('same weight, build to 8 on every set')
+    expect(suggestionReason({ action: 'reach_range' }, line.sets)).toBe('same weight until every set reaches 5')
   })
 })

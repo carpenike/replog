@@ -27,6 +27,7 @@ import {
   firstWorkingTarget,
   interleaveRounds,
   repTargetLabel,
+  suggestionReason,
   roundComplete,
   sessionProgress,
   type Row,
@@ -536,6 +537,20 @@ export function ActiveWorkout() {
     setDrafts(prev => ({ ...prev, [key]: { ...prev[key], [field]: value } }))
   }
 
+  /** Put a suggested weight in every working set of the section not logged yet. */
+  function applyWeight(section: Section, weight: number) {
+    const value = String(weight)
+    setDrafts(prev => {
+      const next = { ...prev }
+      for (const row of buildRows(section, claims, extraPending[section.exerciseId] ?? 0)) {
+        if (row.kind !== 'pending' || !row.prescribed) continue
+        const key = `${section.exerciseId}:${row.index}`
+        next[key] = { ...next[key], weight: value }
+      }
+      return next
+    })
+  }
+
   function beginEdit(set: WorkoutSet) {
     setEditingSetId(set.id)
     setEditReps(set.reps.toString())
@@ -881,6 +896,23 @@ export function ActiveWorkout() {
         {sharedCue(section) && <CueNote text={sharedCue(section)!} />}
         {prevDay && (
           <p className="text-xs text-muted-foreground">Last: {lastSummary(prevDay)}</p>
+        )}
+        {section.suggestion && section.logged.length < section.prescribed.length && (
+          <div className="flex items-center justify-between gap-2">
+            <p className="min-w-0 text-xs text-muted-foreground">
+              Suggested: <span className="font-semibold text-foreground">{formatWeight(section.suggestion.weight)}</span>
+              {' · '}{suggestionReason(section.suggestion, section.prescribed)}
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-11 shrink-0 text-xs md:h-8"
+              aria-label={`Use suggested ${formatWeight(section.suggestion.weight)} for ${section.name}`}
+              onClick={() => section.suggestion && applyWeight(section, section.suggestion.weight)}
+            >
+              Use {formatWeight(section.suggestion.weight)}
+            </Button>
+          </div>
         )}
         {(canRamp || canSwap) && (
           <div className="-ml-2 mt-0.5 flex flex-wrap items-center gap-1">

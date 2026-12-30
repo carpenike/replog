@@ -175,6 +175,8 @@ load-bearing ones:
 - **ADR 013** — OpenAPI spec generated from `swaggo/swag` annotations; CI
   fails on a stale spec.
 - **ADR 014** — per-account login lockout (5 fails / 15 min, sliding window).
+- **ADR 032** — suggested weights, only where the coach's program states
+  double progression. Advice the athlete taps to use; never stored.
 
 ## Database schema
 

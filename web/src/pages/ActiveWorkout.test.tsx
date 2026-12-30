@@ -220,4 +220,25 @@ describe('ActiveWorkout session', () => {
     expect((within(card).getByLabelText('Trap Bar Deadlift set 1 reps') as HTMLInputElement).value).toBe('3')
     expect(screen.queryByRole('heading', { name: 'Deadlift' })).toBeNull()
   })
+
+  it('fills a suggested weight only when asked, and only in sets not logged yet', async () => {
+    const suggestion = { weight: 20, action: 'add_weight', last_weight: 15, last_date: '2026-01-05' }
+    vi.mocked(api.getPrescription).mockResolvedValue({
+      ...prescription, lines: prescription.lines.map(l => (l.exercise_id === 2 ? { ...l, suggestion } : l)),
+    })
+    vi.mocked(api.getWorkout).mockResolvedValue(workout({
+      groups: [{ exercise_id: 2, exercise_name: 'Lateral Raise', sets: [
+        { id: 50, workout_id: 5, exercise_id: 2, set_number: 1, reps: 12, weight: 15, rep_type: 'reps', category: 'main', set_type: 'working', created_at: '', updated_at: '' },
+      ] }],
+    }))
+    renderSession()
+    const card = await screen.findByRole('region', { name: 'Superset B' })
+    expect(within(card).getByText(/every set hit 12 last time/)).toBeTruthy()
+    const weight = () => (within(card).getByLabelText('Lateral Raise set B1·2 weight') as HTMLInputElement).value
+    expect(weight()).toBe('')
+    fireEvent.click(within(card).getByRole('button', { name: 'Use suggested 20 for Lateral Raise' }))
+    expect(weight()).toBe('20')
+    expect(within(card).getByText('15 × 12')).toBeTruthy()
+    expect((within(card).getByLabelText('Hammer Curl set B2·1 weight') as HTMLInputElement).value).toBe('')
+  })
 })
