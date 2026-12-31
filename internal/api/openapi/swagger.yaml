@@ -1367,6 +1367,12 @@ definitions:
         items:
           $ref: '#/definitions/api.CoachTargetSetResponse'
         type: array
+      suggestion:
+        allOf:
+        - $ref: '#/definitions/api.CoachWeightSuggestionResponse'
+        description: |-
+          Suggestion is advice worked out from the last session. It is not a
+          prescribed load, so set loads stay null (ADR 032).
     type: object
   api.CoachTargetSetResponse:
     properties:
@@ -1464,6 +1470,26 @@ definitions:
         type: string
       week_start:
         type: string
+    type: object
+  api.CoachWeightSuggestionResponse:
+    properties:
+      action:
+        description: |-
+          Action says why: add_weight (every set reached the top of the range),
+          add_reps (keep the weight, add reps), or reach_range (keep the weight
+          until the sets reach the bottom of the range).
+        enum:
+        - add_weight
+        - add_reps
+        - reach_range
+        type: string
+      last_date:
+        description: YYYY-MM-DD
+        type: string
+      last_load:
+        $ref: '#/definitions/api.CoachLoad'
+      load:
+        $ref: '#/definitions/api.CoachLoad'
     type: object
   api.CompatibilityResponse:
     properties:
@@ -5538,7 +5564,9 @@ paths:
         change the program or a training max. block stays null: it is a mesocycle
         name, and that column is not stored. program_day is the imported day when
         this assignment has one. Week and day come from the existing prescription
-        count.'
+        count. When the program states double progression, a next-session exercise
+        with no prescribed load can carry a suggestion from the last session; it is
+        advice and is not stored.'
       parameters:
       - description: Athlete ID
         in: path
