@@ -10,6 +10,7 @@ import { PageHeader } from '@/components/PageHeader'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { formVideoError } from '@/lib/video'
 import { Alert } from '@/components/ui/alert'
 
 export function NewExercise() {
@@ -23,6 +24,7 @@ export function NewExercise() {
   const [restSeconds, setRestSeconds] = useState('')
   const [featured, setFeatured] = useState(false)
   const [error, setError] = useState('')
+  const [demoUrlError, setDemoUrlError] = useState('')
 
   const mutation = useMutation({
     mutationFn: () => api.createExercise({
@@ -32,12 +34,15 @@ export function NewExercise() {
       rest_seconds: restSeconds ? parseInt(restSeconds) : undefined,
       featured,
     }),
+    meta: { skipGlobalError: true }, // the form shows every error itself
     onSuccess: (exercise) => {
       queryClient.invalidateQueries({ queryKey: ['exercises'] })
       navigate(`/exercises/${exercise.id}`)
     },
     onError: (err) => {
-      setError(err instanceof ApiError ? err.message : 'Failed to create exercise')
+      const fieldError = formVideoError(err)
+      setDemoUrlError(fieldError)
+      setError(fieldError ? '' : err instanceof ApiError ? err.message : 'Failed to create exercise')
     },
   })
 
@@ -74,8 +79,10 @@ export function NewExercise() {
           />
         </Field>
 
-        <Field label="Demo URL" id="demoUrl">
-          <Input id="demoUrl" type="url" value={demoUrl} onChange={e => setDemoUrl(e.target.value)} placeholder="https://..." />
+        <Field label="Form video link" id="demoUrl" hint="A YouTube or Vimeo link. Every athlete who does this lift sees it." error={demoUrlError}>
+          {control => (
+            <Input {...control} type="text" inputMode="url" autoCapitalize="none" value={demoUrl} onChange={e => { setDemoUrl(e.target.value); setDemoUrlError('') }} placeholder="https://..." />
+          )}
         </Field>
 
         <Field label="Rest Timer (seconds)" id="rest">

@@ -221,6 +221,7 @@ type CoachCatalogExercise struct {
 	PrimaryMuscles []string
 	Unilateral     bool
 	Notes          *string
+	DemoURL        *string
 }
 
 // StoredCoachProgram is an imported template and its days.
@@ -1740,11 +1741,11 @@ func equipmentByName(ctx context.Context, tx *sql.Tx, name string) (int64, error
 
 func loadCoachExercise(ctx context.Context, db *sql.DB, id int64) (*CoachCatalogExercise, error) {
 	row := &CoachCatalogExercise{Aliases: []string{}, Equipment: []string{}, PrimaryMuscles: []string{}}
-	var notes sql.NullString
+	var notes, demoURL sql.NullString
 	var unilateral int
 	err := db.QueryRowContext(ctx,
-		`SELECT id, name, form_notes, unilateral FROM exercises WHERE id = ?`, id,
-	).Scan(&row.ID, &row.Name, &notes, &unilateral)
+		`SELECT id, name, form_notes, demo_url, unilateral FROM exercises WHERE id = ?`, id,
+	).Scan(&row.ID, &row.Name, &notes, &demoURL, &unilateral)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -1754,6 +1755,9 @@ func loadCoachExercise(ctx context.Context, db *sql.DB, id int64) (*CoachCatalog
 	row.Unilateral = unilateral == 1
 	if notes.Valid && notes.String != "" {
 		row.Notes = &notes.String
+	}
+	if demoURL.Valid && demoURL.String != "" {
+		row.DemoURL = &demoURL.String
 	}
 	aliasRows, err := db.QueryContext(ctx, `SELECT alias FROM exercise_aliases WHERE exercise_id = ? ORDER BY alias COLLATE NOCASE`, id)
 	if err != nil {

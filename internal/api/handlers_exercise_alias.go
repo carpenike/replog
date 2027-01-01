@@ -6,7 +6,6 @@ import (
 	"log"
 	"net/http"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -56,7 +55,25 @@ type exerciseGrant struct {
 	exerciseID int64
 	alias      *models.AliasPlan
 	rename     *models.RenamePlan
+	videos     []models.ExerciseVideoChange // exerciseID is 0: each change names its own
 	expires    time.Time
+}
+
+const (
+	exerciseGrantAlias  = "alias"
+	exerciseGrantRename = "rename"
+	exerciseGrantVideos = "videos"
+)
+
+// kind is the one confirm route the grant works on.
+func (g exerciseGrant) kind() string {
+	switch {
+	case g.videos != nil:
+		return exerciseGrantVideos
+	case g.rename != nil:
+		return exerciseGrantRename
+	}
+	return exerciseGrantAlias
 }
 
 type exerciseGrantStore struct {
@@ -89,7 +106,7 @@ func (h *Handlers) issueExerciseGrant(g exerciseGrant, now time.Time) (string, t
 	return token, g.expires, nil
 }
 
-func (h *Handlers) consumeExerciseGrant(userID, athleteID, exerciseID int64, rename bool, token string, now time.Time) (exerciseGrant, bool) {
+func (h *Handlers) consumeExerciseGrant(userID, athleteID, exerciseID int64, kind, token string, now time.Time) (exerciseGrant, bool) {
 	key := models.HashConfirmToken(token)
 	store := h.exerciseGrants()
 	store.mu.Lock()
@@ -99,7 +116,7 @@ func (h *Handlers) consumeExerciseGrant(userID, athleteID, exerciseID int64, ren
 		delete(store.byHash, key)
 		return exerciseGrant{}, false
 	}
-	if g.userID != userID || g.athleteID != athleteID || g.exerciseID != exerciseID || (g.rename != nil) != rename {
+	if g.userID != userID || g.athleteID != athleteID || g.exerciseID != exerciseID || g.kind() != kind {
 		return exerciseGrant{}, false
 	}
 	delete(store.byHash, key)
@@ -284,19 +301,15 @@ func (h *Handlers) confirmExerciseChange(w http.ResponseWriter, r *http.Request,
 	if !ok {
 		return
 	}
-	var req CoachExerciseConfirmRequest
-	if !decodeStrict(w, r, map[string]struct{}{"preview_token": {}, "confirm": {}}, "confirm accepts preview_token and confirm", &req) {
+	req, ok := decodeExerciseConfirm(w, r)
+	if !ok {
 		return
 	}
-	if strings.TrimSpace(req.PreviewToken) == "" {
-		WriteValidationError(w, "preview_token", "is required")
-		return
+	kind := exerciseGrantAlias
+	if rename {
+		kind = exerciseGrantRename
 	}
-	if !req.Confirm {
-		WriteValidationError(w, "confirm", "must be true")
-		return
-	}
-	grant, ok := h.consumeExerciseGrant(user.ID, athlete.ID, exerciseID, rename, req.PreviewToken, time.Now())
+	grant, ok := h.consumeExerciseGrant(user.ID, athlete.ID, exerciseID, kind, req.PreviewToken, time.Now())
 	if !ok {
 		WriteValidationError(w, "preview_token", "is invalid or expired")
 		return

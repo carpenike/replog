@@ -249,8 +249,8 @@ func WriteCatalogJSON(w io.Writer, catalog *CatalogJSON) error {
 // import upload. Warnings are surfaced to the user via the upload response
 // but do not prevent commit.
 type ValidationWarning struct {
-	Entity  string // "workout", "set", "training_max", "body_weight"
-	Field   string // "weight", "reps", "rpe", "date", "rep_type"
+	Entity  string // "workout", "set", "training_max", "body_weight", "exercise"
+	Field   string // "weight", "reps", "rpe", "date", "rep_type", "demo_url"
 	Message string
 }
 

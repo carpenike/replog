@@ -1531,6 +1531,158 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/athletes/{id}/coach/exercise-videos/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set exercise form videos
+         * @description confirm must be true. Applies every previewed link in one transaction, or none. Changes only the exercise's video link, for every athlete who does it. 409 when a link changed after the preview.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Athlete ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: components["requestBodies"]["api.CoachExerciseConfirmRequest"];
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["api.CoachExerciseVideoConfirmResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["api.APIError"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["api.APIError"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["api.APIError"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["api.APIError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/athletes/{id}/coach/exercise-videos/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview exercise form videos
+         * @description Checks 1 to 20 YouTube links, one per exercise. url null clears the video. start_seconds overrides a start time in the link. An exercise is shared, so the change applies to every athlete who does it. Does not write. One bad item fails the whole preview and names its index. The token lasts 15 minutes and works once.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Athlete ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            /** @description Links */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["api.CoachExerciseVideoPreviewRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["api.CoachExerciseVideoPreviewResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["api.APIError"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["api.APIError"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["api.APIError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/athletes/{id}/coach/exercises": {
         parameters: {
             query?: never;
@@ -11773,6 +11925,8 @@ export interface components {
         "api.CoachExerciseResponse": {
             aliases?: string[];
             created?: boolean;
+            /** @description form video, null when unset */
+            demo_url?: string;
             equipment?: string[];
             id?: number;
             name?: string;
@@ -11784,6 +11938,41 @@ export interface components {
             exercise_id?: number;
             name?: string;
             reason?: string;
+        };
+        "api.CoachExerciseVideoChange": {
+            /** @description set, replace, clear, or unchanged */
+            action?: string;
+            /** @description null when the change clears the video */
+            check?: components["schemas"]["api.CoachExerciseVideoCheck"];
+            current_url?: string;
+            exercise_id?: number;
+            exercise_name?: string;
+            new_url?: string;
+            start_seconds?: number;
+        };
+        "api.CoachExerciseVideoCheck": {
+            /** @description unchecked: nobody has confirmed the video exists */
+            status?: string;
+        };
+        "api.CoachExerciseVideoConfirmResponse": {
+            /** @description all_athletes */
+            applies_to?: string;
+            exercises?: components["schemas"]["api.CoachExerciseResponse"][];
+        };
+        "api.CoachExerciseVideoItem": {
+            exercise_id?: number;
+            start_seconds?: number;
+            url?: string;
+        };
+        "api.CoachExerciseVideoPreviewRequest": {
+            items?: components["schemas"]["api.CoachExerciseVideoItem"][];
+        };
+        "api.CoachExerciseVideoPreviewResponse": {
+            /** @description all_athletes */
+            applies_to?: string;
+            expires_at?: string;
+            items?: components["schemas"]["api.CoachExerciseVideoChange"][];
+            preview_token?: string;
         };
         "api.CoachGapFillRequest": {
             block_order?: number;

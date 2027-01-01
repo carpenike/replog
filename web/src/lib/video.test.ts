@@ -3,14 +3,30 @@ import { parseDemoVideo } from './video'
 
 describe('parseDemoVideo', () => {
   it('embeds YouTube watch, short and youtu.be links with the no-cookie player', () => {
-    const embed = 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ'
+    const embed = 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0&playsinline=1'
     for (const url of [
-      'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30s',
+      'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
       'https://youtu.be/dQw4w9WgXcQ',
       'https://m.youtube.com/shorts/dQw4w9WgXcQ',
       'https://www.youtube.com/embed/dQw4w9WgXcQ',
     ]) {
       expect(parseDemoVideo(url)).toMatchObject({ kind: 'youtube', embedUrl: embed })
+    }
+  })
+
+  it('carries the start time into the player', () => {
+    for (const [query, start] of [['t=75', 75], ['t=75s', 75], ['t=1m15s', 75], ['t=1h2m3s', 3723], ['start=9', 9]] as const) {
+      expect(parseDemoVideo(`https://www.youtube.com/watch?v=dQw4w9WgXcQ&${query}`)).toMatchObject({
+        embedUrl: `https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=${start}&rel=0&playsinline=1`,
+      })
+    }
+  })
+
+  it('plays from the beginning when the start time is zero, unreadable or too late', () => {
+    for (const query of ['t=0', 't=', 't=soon', 't=36001', 't=-5']) {
+      expect(parseDemoVideo(`https://youtu.be/dQw4w9WgXcQ?${query}`)).toMatchObject({
+        embedUrl: 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0&playsinline=1',
+      })
     }
   })
 
@@ -22,6 +38,7 @@ describe('parseDemoVideo', () => {
   it('falls back to a link for other sites and malformed ids', () => {
     expect(parseDemoVideo('https://example.com/squat.mp4')).toEqual({ kind: 'link', url: 'https://example.com/squat.mp4' })
     expect(parseDemoVideo('https://www.youtube.com/watch?v=bad')).toMatchObject({ kind: 'link' })
+    expect(parseDemoVideo('https://www.youtube.com/embed/videoseries?list=PL1')).toMatchObject({ kind: 'link' })
   })
 
   it('drops empty, invalid and non-http URLs', () => {

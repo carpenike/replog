@@ -123,7 +123,7 @@ RepLog will support importing from **three sources**, in priority order:
       "name": "Bench Press",
       "tier": "foundational",
       "form_notes": "Keep elbows tucked, feet flat on floor",
-      "demo_url": "https://example.com/bench-press",
+      "demo_url": "https://www.youtube.com/watch?v=AAAAAAAAAA1",
       "rest_seconds": 120,
       "equipment": [
         { "name": "Barbell", "optional": false },
