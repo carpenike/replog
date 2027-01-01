@@ -57,7 +57,7 @@ func (v DemoVideo) URL() string {
 func ParseDemoURL(raw string) (DemoVideo, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil {
-		return DemoVideo{}, errNotDemoURL()
+		return DemoVideo{}, ErrNotDemoURL
 	}
 	// u.Host keeps any port, so "youtube.com:8443" matches nothing below.
 	switch strings.ToLower(u.Host) {
@@ -77,12 +77,11 @@ func ParseDemoURL(raw string) (DemoVideo, error) {
 	case "player.vimeo.com":
 		return vimeoVideo(vimeoPlayerPattern.FindStringSubmatch(u.Path))
 	}
-	return DemoVideo{}, errNotDemoURL()
+	return DemoVideo{}, ErrNotDemoURL
 }
 
-func errNotDemoURL() error {
-	return fmt.Errorf("%w: must be a link to a YouTube or Vimeo video", ErrInvalidInput)
-}
+// ErrNotDemoURL is a link that isn't to a video the player supports.
+var ErrNotDemoURL = fmt.Errorf("%w: must be a link to a YouTube or Vimeo video", ErrInvalidInput)
 
 func youtubePathID(u *url.URL) string {
 	if u.Path == "/watch" {
@@ -122,7 +121,7 @@ func youtubeVideo(u *url.URL, id string) (DemoVideo, error) {
 
 func vimeoVideo(match []string) (DemoVideo, error) {
 	if match == nil {
-		return DemoVideo{}, errNotDemoURL()
+		return DemoVideo{}, ErrNotDemoURL
 	}
 	return DemoVideo{provider: demoVimeo, ID: match[1]}, nil
 }

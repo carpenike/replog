@@ -256,10 +256,11 @@ func (item CoachExerciseVideoItem) video() (*models.DemoVideo, string, error) {
 		return nil, "", nil
 	}
 	video, err := models.ParseDemoURL(*item.URL)
-	if err != nil {
+	if err != nil && !errors.Is(err, models.ErrNotDemoURL) {
 		return nil, "url", err
 	}
-	if !video.IsYouTube() {
+	// Coach agents set YouTube links only, so this doesn't offer Vimeo.
+	if err != nil || !video.IsYouTube() {
 		return nil, "url", errors.New("must be a YouTube link")
 	}
 	if item.StartSeconds != nil {
