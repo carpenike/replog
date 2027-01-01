@@ -51,7 +51,7 @@ describe('EditExercise form video link', () => {
     const update = vi.spyOn(api, 'updateExercise')
     vi.spyOn(api, 'searchFormVideos').mockResolvedValue({
       query: 'q', source: 'YouTube', returned: 1,
-      videos: [{ video_id: 'AAAAAAAAAA1', url: '', title: 'Sample', channel: 'Channel', duration_seconds: 60 }],
+      videos: [{ video_id: 'AAAAAAAAAA1', url: '', title: 'Sample', channel: 'Channel', duration_seconds: 60, view_count: null, published_at: null }],
     })
     renderEdit()
     fireEvent.click(await screen.findByRole('button', { name: 'Find form video' }))

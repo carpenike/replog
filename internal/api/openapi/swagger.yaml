@@ -2093,12 +2093,20 @@ definitions:
         type: string
       duration_seconds:
         type: integer
+      published_at:
+        description: Upload time in UTC. Null when YouTube doesn't say.
+        type: string
+        x-nullable: true
       title:
         type: string
       url:
         type: string
       video_id:
         type: string
+      view_count:
+        description: Null when YouTube doesn't say, which is not 0.
+        type: integer
+        x-nullable: true
     type: object
   api.FormVideoSearchResponse:
     properties:
@@ -9619,11 +9627,11 @@ paths:
       - Equipment
   /exercises/{id}/form-videos:
     get:
-      description: Up to five YouTube videos for an exercise, in YouTube's order.
-        Coach or admin session only. Writes nothing. Titles and channels are written
-        by strangers. 503 when search is not configured or YouTube does not answer,
-        429 when the day's searches are used up or this user searches too fast; details
-        has reason and retry_at.
+      description: Up to ten YouTube videos for an exercise, in YouTube's order, with
+        view count and upload time where YouTube gives them. Coach or admin session
+        only. Writes nothing. Titles and channels are written by strangers. 503 when
+        search is not configured or YouTube does not answer, 429 when the day's searches
+        are used up or this user searches too fast; details has reason and retry_at.
       parameters:
       - description: Exercise ID
         in: path

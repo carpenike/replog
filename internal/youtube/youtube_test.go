@@ -107,7 +107,7 @@ func TestSearch_KeepsOrderAndDropsUnplayable(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 	q := f.calls[0].URL.Query()
-	for k, want := range map[string]string{"q": "back squat", "type": "video", "videoEmbeddable": "true", "videoSyndicated": "true", "safeSearch": "strict", "relevanceLanguage": "en", "maxResults": "8"} {
+	for k, want := range map[string]string{"q": "back squat", "type": "video", "videoEmbeddable": "true", "videoSyndicated": "true", "safeSearch": "strict", "relevanceLanguage": "en", "maxResults": "15"} {
 		if q.Get(k) != want {
 			t.Errorf("%s = %q, want %q", k, q.Get(k), want)
 		}
@@ -119,18 +119,69 @@ func TestSearch_KeepsOrderAndDropsUnplayable(t *testing.T) {
 	}
 }
 
-func TestSearch_StopsAtFive(t *testing.T) {
+func TestSearch_StopsAtTen(t *testing.T) {
 	f := newFake(t)
 	ids, rows := []string{}, []string{}
-	for i := 1; i <= 8; i++ {
+	for i := 1; i <= 15; i++ {
 		ids = append(ids, id(i))
 		rows = append(rows, videoRow(id(i), "Row", "PT1M", "public", "", true))
 	}
 	f.body("search", 200, searchBody(ids...))
 	f.body("videos", 200, `{"items":[`+strings.Join(rows, ",")+`]}`)
 	got, err := f.client().Search(context.Background(), 1, "row")
-	if err != nil || len(got) != 5 || got[4].ID != id(5) {
+	if err != nil || len(got) != 10 || got[0].ID != id(1) || got[9].ID != id(10) {
 		t.Fatalf("got %d, %v", len(got), err)
+	}
+	if len(f.calls) != 2 || f.calls[0].URL.Query().Has("order") {
+		t.Fatalf("calls = %d, want one search in YouTube's order and one lookup", len(f.calls))
+	}
+}
+
+func TestSearch_ReadsViewsAndUploadTime(t *testing.T) {
+	f := newFake(t)
+	row := func(n int, snippet, statistics string) string {
+		r := videoRow(id(n), "Row", "PT1M", "public", "", true)
+		r = strings.Replace(r, `"snippet":{`, `"snippet":{`+snippet, 1)
+		return strings.TrimSuffix(r, "}") + statistics + "}"
+	}
+	f.body("search", 200, searchBody(id(1), id(2), id(3), id(4), id(5), id(6)))
+	f.body("videos", 200, `{"items":[`+strings.Join([]string{
+		row(1, `"publishedAt":"2021-03-04T05:06:07Z",`, `,"statistics":{"viewCount":"1234567"}`),
+		row(2, `"publishedAt":"2021-03-04T01:00:00-05:00",`, `,"statistics":{"viewCount":"0"}`),
+		row(3, ``, ``),
+		row(4, `"publishedAt":"soon",`, `,"statistics":{"viewCount":"lots"}`),
+		row(5, `"publishedAt":5,`, `,"statistics":{"viewCount":"-1"}`),
+		row(6, `"publishedAt":null,`, `,"statistics":{"viewCount":null}`),
+	}, ",")+`]}`)
+	c := f.client()
+	for range 2 { // the second answer comes from memory
+		got, err := c.Search(context.Background(), 1, "row")
+		if err != nil || len(got) != 6 {
+			t.Fatalf("got %d, %v", len(got), err)
+		}
+		if got[0].Views == nil || *got[0].Views != 1234567 || got[0].PublishedAt == nil || got[0].PublishedAt.Format(time.RFC3339) != "2021-03-04T05:06:07Z" {
+			t.Errorf("first = %+v", got[0])
+		}
+		if got[1].Views == nil || *got[1].Views != 0 || got[1].PublishedAt.Format(time.RFC3339) != "2021-03-04T06:00:00Z" {
+			t.Errorf("second = %+v", got[1])
+		}
+		for _, v := range got[2:] {
+			if v.Views != nil || v.PublishedAt != nil {
+				t.Errorf("%s: unknown must stay unknown: %+v", v.ID, v)
+			}
+		}
+	}
+	if len(f.calls) != 2 {
+		t.Fatalf("calls = %d, want 2", len(f.calls))
+	}
+	q := f.calls[1].URL.Query()
+	if q.Get("part") != "snippet,contentDetails,status,statistics" {
+		t.Errorf("part = %s", q.Get("part"))
+	}
+	for _, never := range []string{"description", "tags", "thumbnails", "comment", "like", "statistics(", "statistics,"} {
+		if strings.Contains(q.Get("fields"), never) {
+			t.Errorf("fields asks for %s: %s", never, q.Get("fields"))
+		}
 	}
 }
 

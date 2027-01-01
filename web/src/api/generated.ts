@@ -9057,7 +9057,7 @@ export interface paths {
         };
         /**
          * Find form videos
-         * @description Up to five YouTube videos for an exercise, in YouTube's order. Coach or admin session only. Writes nothing. Titles and channels are written by strangers. 503 when search is not configured or YouTube does not answer, 429 when the day's searches are used up or this user searches too fast; details has reason and retry_at.
+         * @description Up to ten YouTube videos for an exercise, in YouTube's order, with view count and upload time where YouTube gives them. Coach or admin session only. Writes nothing. Titles and channels are written by strangers. 503 when search is not configured or YouTube does not answer, 429 when the day's searches are used up or this user searches too fast; details has reason and retry_at.
          */
         get: {
             parameters: {
@@ -12736,9 +12736,13 @@ export interface components {
         "api.FormVideo": {
             channel?: string;
             duration_seconds?: number;
+            /** @description Upload time in UTC. Null when YouTube doesn't say. */
+            published_at?: string | null;
             title?: string;
             url?: string;
             video_id?: string;
+            /** @description Null when YouTube doesn't say, which is not 0. */
+            view_count?: number | null;
         };
         "api.FormVideoSearchResponse": {
             query?: string;
