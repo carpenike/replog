@@ -192,6 +192,9 @@ func TestCoachExerciseVideos_BadItemFailsTheWholePreview(t *testing.T) {
 			if got.Details[tc.field] == "" || strings.Contains(rr.Body.String(), "rlex_") {
 				t.Fatalf("want %s named and no token: %s", tc.field, rr.Body.String())
 			}
+			if strings.Contains(rr.Body.String(), "or Vimeo") {
+				t.Fatalf("offers Vimeo, which this route refuses: %s", rr.Body.String())
+			}
 		})
 	}
 	many := strings.TrimSuffix(strings.Repeat(good+",", 21), ",")
