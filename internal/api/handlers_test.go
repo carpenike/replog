@@ -122,6 +122,7 @@ func setupTest(t *testing.T) *testEnv {
 			r.Get("/exercises", h.ListExercises)
 			r.Post("/exercises", h.CreateExercise)
 			r.Get("/exercises/{id}", h.GetExercise)
+			r.Get("/exercises/{id}/form-videos", h.SearchFormVideos)
 			r.Put("/exercises/{id}", h.UpdateExercise)
 			r.Delete("/exercises/{id}", h.DeleteExercise)
 
@@ -167,6 +168,7 @@ func setupTest(t *testing.T) *testEnv {
 			r.Post("/athletes/{id}/coach/exercises/{exerciseID}/aliases/confirm", h.ConfirmCoachExerciseAlias)
 			r.Post("/athletes/{id}/coach/exercises/{exerciseID}/rename/preview", h.PreviewCoachExerciseRename)
 			r.Post("/athletes/{id}/coach/exercises/{exerciseID}/rename/confirm", h.ConfirmCoachExerciseRename)
+			r.Get("/athletes/{id}/coach/exercises/{exerciseID}/form-videos", h.SearchCoachFormVideos)
 			r.Post("/athletes/{id}/coach/exercise-videos/preview", h.PreviewCoachExerciseVideos)
 			r.Post("/athletes/{id}/coach/exercise-videos/confirm", h.ConfirmCoachExerciseVideos)
 			r.Post("/athletes/{id}/coach/programs/preview", h.PreviewCoachProgram)

@@ -1620,7 +1620,7 @@ export interface paths {
         put?: never;
         /**
          * Preview exercise form videos
-         * @description Checks 1 to 20 YouTube links, one per exercise. url null clears the video. start_seconds overrides a start time in the link. An exercise is shared, so the change applies to every athlete who does it. Does not write. One bad item fails the whole preview and names its index. The token lasts 15 minutes and works once.
+         * @description Checks 1 to 20 YouTube links, one per exercise. url null clears the video. start_seconds overrides a start time in the link. An exercise is shared, so the change applies to every athlete who does it. Does not write. One bad item fails the whole preview and names its index. When form video search is configured, each video is looked up: one that is missing, private, age-restricted or not embeddable, or a start past its end, is a bad item, and check has the title, channel and length. Otherwise check is unchecked with a reason. The token lasts 15 minutes and works once.
          */
         post: {
             parameters: {
@@ -1990,6 +1990,98 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/athletes/{id}/coach/exercises/{exerciseID}/form-videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find form videos as a coach
+         * @description The search of GET /exercises/{id}/form-videos, for a caller that may write this athlete's program. The athlete only decides access and is not sent to YouTube.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Search text, up to 100 characters. Defaults to the exercise name plus proper form */
+                    q?: string;
+                };
+                header?: never;
+                path: {
+                    /** @description Athlete ID */
+                    id: number;
+                    /** @description Exercise ID */
+                    exerciseID: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["api.FormVideoSearchResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["api.APIError"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["api.APIError"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["api.APIError"];
+                    };
+                };
+                /** @description Too Many Requests */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["api.APIError"];
+                    };
+                };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["api.APIError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8956,6 +9048,96 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/exercises/{id}/form-videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find form videos
+         * @description Up to five YouTube videos for an exercise, in YouTube's order. Coach or admin session only. Writes nothing. Titles and channels are written by strangers. 503 when search is not configured or YouTube does not answer, 429 when the day's searches are used up or this user searches too fast; details has reason and retry_at.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Search text, up to 100 characters. Defaults to the exercise name plus proper form */
+                    q?: string;
+                };
+                header?: never;
+                path: {
+                    /** @description Exercise ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["api.FormVideoSearchResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["api.APIError"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["api.APIError"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["api.APIError"];
+                    };
+                };
+                /** @description Too Many Requests */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["api.APIError"];
+                    };
+                };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["api.APIError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/login": {
         parameters: {
             query?: never;
@@ -11951,8 +12133,16 @@ export interface components {
             start_seconds?: number;
         };
         "api.CoachExerciseVideoCheck": {
-            /** @description unchecked: nobody has confirmed the video exists */
+            /** @description verified only */
+            channel?: string;
+            /** @description verified only */
+            duration_seconds?: number;
+            /** @description why it is unchecked */
+            reason?: string;
+            /** @description verified, or unchecked: nobody has confirmed the video exists */
             status?: string;
+            /** @description verified only */
+            title?: string;
         };
         "api.CoachExerciseVideoConfirmResponse": {
             /** @description all_athletes */
@@ -12542,6 +12732,20 @@ export interface components {
             reason?: string;
             /** @example 31 */
             to_exercise_id?: number;
+        };
+        "api.FormVideo": {
+            channel?: string;
+            duration_seconds?: number;
+            title?: string;
+            url?: string;
+            video_id?: string;
+        };
+        "api.FormVideoSearchResponse": {
+            query?: string;
+            returned?: number;
+            /** @description YouTube */
+            source?: string;
+            videos?: components["schemas"]["api.FormVideo"][];
         };
         "api.GenerateExecuteResponse": {
             created_template_ids?: number[];

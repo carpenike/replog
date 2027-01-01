@@ -73,3 +73,25 @@ export function formVideoError(err: unknown): string {
   const message = err instanceof ApiError ? err.details?.demo_url : undefined
   return message ? `This ${message}.` : ''
 }
+
+/** The link the server stores for a YouTube video. */
+export function youtubeWatchUrl(id: string, start = 0): string {
+  return `https://www.youtube.com/watch?v=${id}${start > 0 ? `&t=${start}s` : ''}`
+}
+
+/** Seconds as m:ss, or h:mm:ss from an hour up. */
+export function formatClock(seconds: number): string {
+  const h = Math.floor(seconds / 3600)
+  const m = Math.floor((seconds % 3600) / 60)
+  const ss = String(seconds % 60).padStart(2, '0')
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`
+}
+
+/** Seconds from 1:15, 1:02:03 or 75. Empty is 0; anything else is null. */
+export function parseClock(text: string): number | null {
+  const s = text.trim()
+  if (!s) return 0
+  const m = s.match(/^(?:(?:(\d{1,2}):)?(\d{1,3}):([0-5]\d)|(\d{1,5}))$/)
+  if (!m) return null
+  return m[4] !== undefined ? Number(m[4]) : Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3])
+}

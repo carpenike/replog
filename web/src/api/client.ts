@@ -1,5 +1,5 @@
 import type { AccessoryPlanData, APIError, Athlete, AthleteCard, CalendarData, ComplianceData, PushConfig, RestAlertResult, AthleteEquipmentData, AthleteExerciseData, BodyWeight, BodyWeightPage, ConditioningSession, CreatedLoginToken, CycleReviewData, EquipmentData, Exercise, ExerciseEquipmentData, ExerciseSwap, ExerciseHistoryPageData, IssuedServiceToken, JournalEntry, LoadSummary, LoginTokenData, MilestonesData, MissingTMData, Notification, PitchSmartStatus, PrescriptionData, ProgramCompatibilityData, ProgramDayChoice, ProgressData, ProgressionRuleData, ProgramTemplate, RecordsData, RecoveryCheckin, SeasonPhase, ServiceTokenData, SetType, SetVideo, SettingCategoryData, CreatedVideoShare, SharedVideo, VideoShare, VideoShareList, SkillSession, ThrowingSession, TrainingMax, UnreviewedWorkoutData, User, UserPreferences, UserWithAthlete, WhiteboardData, Workout, WorkoutDetailData, WorkoutPage, WorkoutSet } from './types';
-import type { AthleteProgram, PlateSetup, PlateSetupPreset, PlateSetupRequest } from './schemas';
+import type { AthleteProgram, FormVideoSearchResponse, PlateSetup, PlateSetupPreset, PlateSetupRequest } from './schemas';
 
 // Request payload shapes for the multi-modal logbook (HOF-011), mirroring the
 // *Request structs in internal/api/requests.go.
@@ -251,6 +251,11 @@ class ApiClient {
 
   async updateExercise(id: number, data: { name: string; tier?: string; form_notes?: string; demo_url?: string; rest_seconds?: number; featured?: boolean }): Promise<Exercise> {
     return this.request<Exercise>(`/api/exercises/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+  }
+
+  /** Ask YouTube for form videos. Each new search spends one of about 100 a day. */
+  async searchFormVideos(exerciseId: number, query: string): Promise<FormVideoSearchResponse> {
+    return this.request<FormVideoSearchResponse>(`/api/exercises/${exerciseId}/form-videos?${new URLSearchParams({ q: query })}`);
   }
 
   async deleteExercise(id: number): Promise<void> {

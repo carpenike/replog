@@ -242,6 +242,25 @@ kill switch set, nobody can create a link and every existing link answers
 REPLOG_VIDEO_SHARING_DISABLED=true
 ```
 
+Optional: form video search. Coaches can search YouTube for an exercise's
+form video from Edit Exercise, and coach agents through the coach routes.
+Without a key the search says it is not configured, and pasting a link
+still works.
+
+```bash
+REPLOG_YOUTUBE_API_KEY=...
+```
+
+Create the key in Google Cloud and restrict it to **YouTube Data API v3**.
+RepLog calls only `https://www.googleapis.com`, so the outbound firewall
+must allow 443 to that host. Startup logs whether a key is set, never the
+key. Google allows about 100 searches a day, which reset at midnight
+Pacific; RepLog remembers each search for 24 hours, allows each user 10 new
+searches a minute, and stops calling until the reset when Google says the
+quota is spent. These limits live in memory, so a restart clears them. A log
+line `youtube: search refused: status=400 reason=badRequest` usually means
+the key is wrong.
+
 Optional: health import. Athletes (or their coach) can send sleep, resting
 HR, HRV and step counts from Apple Health with an iOS Shortcut or Health
 Auto Export. Nothing to configure server-side beyond a service token for

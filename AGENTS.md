@@ -139,6 +139,7 @@ replog/
 │   ├── oidc/                  ← PocketID OIDC relying-party endpoints (ADR 019)
 │   ├── push/                  ← Web Push rest alerts (subscriptions, timers)
 │   ├── webpush/               ← stdlib VAPID + aes128gcm Web Push sender
+│   ├── youtube/               ← YouTube Data API search and lookup for form videos
 │   └── scheduler/             ← background maintenance, weekly coach digest
 ├── web/                       ← React SPA (Vite)
 │   ├── embed.go               ← //go:embed all:dist

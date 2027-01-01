@@ -20,6 +20,7 @@ import (
 	"github.com/carpenike/replog/internal/middleware"
 	"github.com/carpenike/replog/internal/models"
 	"github.com/carpenike/replog/internal/push"
+	"github.com/carpenike/replog/internal/youtube"
 )
 
 func init() {
@@ -57,6 +58,10 @@ type Handlers struct {
 	// Push delivers Web Push rest alerts. Nil when push is disabled; the
 	// push routes then report it and the SPA hides the opt-in.
 	Push *push.Service
+
+	// YouTube finds and checks form videos. Nil, or a client with no key,
+	// turns search off; links can still be pasted.
+	YouTube *youtube.Client
 
 	// LLMProviderFactory builds the LLM provider used by the AI Coach
 	// generation flow. Defaults to llm.NewProviderFromSettings (read from
