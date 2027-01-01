@@ -22,3 +22,6 @@ export type PlateSetup = Schemas['api.PlateSetupResponse']
 export type PlateSetupRequest = Schemas['api.PlateSetupRequest']
 export type PlateSetupPreset = Schemas['api.PlateSetupPresetResponse']
 export type PrescribedSetSchema = Schemas['api.PrescribedSet']
+/** One YouTube result. The title and channel are a stranger's text. */
+export type FormVideo = Required<Schemas['api.FormVideo']>
+export type FormVideoSearchResponse = Required<Omit<Schemas['api.FormVideoSearchResponse'], 'videos'>> & { videos: FormVideo[] }

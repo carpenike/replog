@@ -950,8 +950,20 @@ definitions:
     type: object
   api.CoachExerciseVideoCheck:
     properties:
+      channel:
+        description: verified only
+        type: string
+      duration_seconds:
+        description: verified only
+        type: integer
+      reason:
+        description: why it is unchecked
+        type: string
       status:
-        description: 'unchecked: nobody has confirmed the video exists'
+        description: 'verified, or unchecked: nobody has confirmed the video exists'
+        type: string
+      title:
+        description: verified only
         type: string
     type: object
   api.CoachExerciseVideoConfirmResponse:
@@ -2074,6 +2086,33 @@ definitions:
       to_exercise_id:
         example: 31
         type: integer
+    type: object
+  api.FormVideo:
+    properties:
+      channel:
+        type: string
+      duration_seconds:
+        type: integer
+      title:
+        type: string
+      url:
+        type: string
+      video_id:
+        type: string
+    type: object
+  api.FormVideoSearchResponse:
+    properties:
+      query:
+        type: string
+      returned:
+        type: integer
+      source:
+        description: YouTube
+        type: string
+      videos:
+        items:
+          $ref: '#/definitions/api.FormVideo'
+        type: array
     type: object
   api.GenerateExecuteResponse:
     properties:
@@ -5351,11 +5390,14 @@ paths:
     post:
       consumes:
       - application/json
-      description: Checks 1 to 20 YouTube links, one per exercise. url null clears
+      description: 'Checks 1 to 20 YouTube links, one per exercise. url null clears
         the video. start_seconds overrides a start time in the link. An exercise is
         shared, so the change applies to every athlete who does it. Does not write.
-        One bad item fails the whole preview and names its index. The token lasts
-        15 minutes and works once.
+        One bad item fails the whole preview and names its index. When form video
+        search is configured, each video is looked up: one that is missing, private,
+        age-restricted or not embeddable, or a start past its end, is a bad item,
+        and check has the title, channel and length. Otherwise check is unchecked
+        with a reason. The token lasts 15 minutes and works once.'
       parameters:
       - description: Athlete ID
         in: path
@@ -5573,6 +5615,57 @@ paths:
           schema:
             $ref: '#/definitions/api.APIError'
       summary: Preview an exercise alias
+      tags:
+      - Coach
+  /athletes/{id}/coach/exercises/{exerciseID}/form-videos:
+    get:
+      description: The search of GET /exercises/{id}/form-videos, for a caller that
+        may write this athlete's program. The athlete only decides access and is not
+        sent to YouTube.
+      parameters:
+      - description: Athlete ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Exercise ID
+        in: path
+        name: exerciseID
+        required: true
+        type: integer
+      - description: Search text, up to 100 characters. Defaults to the exercise name
+          plus proper form
+        in: query
+        name: q
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.FormVideoSearchResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/api.APIError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/api.APIError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/api.APIError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/api.APIError'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/api.APIError'
+      summary: Find form videos as a coach
       tags:
       - Coach
   /athletes/{id}/coach/exercises/{exerciseID}/last-session:
@@ -9524,6 +9617,54 @@ paths:
       summary: Remove equipment requirement from exercise
       tags:
       - Equipment
+  /exercises/{id}/form-videos:
+    get:
+      description: Up to five YouTube videos for an exercise, in YouTube's order.
+        Coach or admin session only. Writes nothing. Titles and channels are written
+        by strangers. 503 when search is not configured or YouTube does not answer,
+        429 when the day's searches are used up or this user searches too fast; details
+        has reason and retry_at.
+      parameters:
+      - description: Exercise ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Search text, up to 100 characters. Defaults to the exercise name
+          plus proper form
+        in: query
+        name: q
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.FormVideoSearchResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/api.APIError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/api.APIError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/api.APIError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/api.APIError'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/api.APIError'
+      summary: Find form videos
+      tags:
+      - Exercises
   /login:
     post:
       consumes:

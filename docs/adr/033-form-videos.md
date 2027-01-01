@@ -36,6 +36,31 @@ bound to the user and athlete, in process memory. It is not a row in
 `confirm_grants` (ADR 030), whose `kind` CHECK would need a table rebuild. A
 restart between preview and confirm means previewing again.
 
+**Search asks YouTube only when a coach does.** `GET /exercises/{id}/form-videos`
+serves the web picker, for a coach or admin session, and
+`GET /athletes/{id}/coach/exercises/{exerciseID}/form-videos` serves coach
+agents, behind the coach write gate so an athlete can't spend the quota. Both
+return up to five videos in YouTube's order. RepLog does not score them.
+
+- `internal/youtube` calls one fixed host and follows no redirect. The key
+  (`REPLOG_YOUTUBE_API_KEY`, optional) goes in a header, because Go's URL
+  errors print the whole address.
+- Only the search text is sent, by default the exercise name and "proper
+  form". Never an athlete's name, id, note or load.
+- Titles and channels are written by strangers. They are cleaned, capped at
+  120 characters and shown as plain text. Descriptions, tags and comments are
+  not requested. None of it is stored: Google limits how long API data may be
+  kept, so only the chosen link reaches the database.
+- Google allows about 100 searches a day. Searches run on a button press, are
+  remembered for 24 hours, and are limited to 10 a minute per user. When the
+  quota is spent, RepLog stops calling until midnight Pacific and answers 429
+  with that time. No key, a refused key and no answer are each a 503 that says
+  so, never an empty list.
+- With a key, the preview also looks each video up. A missing, private,
+  age-restricted or non-embeddable video, or a start past its end, is a bad
+  item. If YouTube can't be asked, the preview still succeeds with `check`
+  `unchecked` and a reason.
+
 `PUT /exercises/{id}` is not the agent's route, because it replaces the whole
 row and a caller that omits the cues or rest would erase them.
 

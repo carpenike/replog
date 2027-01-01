@@ -21,6 +21,7 @@ const (
 	maxExerciseVideoItems = 20
 	videoAppliesTo        = "all_athletes"
 	videoCheckUnchecked   = "unchecked"
+	videoCheckVerified    = "verified"
 )
 
 // CoachExerciseVideoItem is one link to set. A null url clears the video.
@@ -35,9 +36,14 @@ type CoachExerciseVideoPreviewRequest struct {
 	Items []CoachExerciseVideoItem `json:"items"`
 }
 
-// CoachExerciseVideoCheck says whether the video is known to exist.
+// CoachExerciseVideoCheck says whether the video is known to exist. The title
+// and channel are a stranger's text: show them as plain text.
 type CoachExerciseVideoCheck struct {
-	Status string `json:"status"` // unchecked: nobody has confirmed the video exists
+	Status          string  `json:"status"`                     // verified, or unchecked: nobody has confirmed the video exists
+	Reason          *string `json:"reason,omitempty"`           // why it is unchecked
+	Title           *string `json:"title,omitempty"`            // verified only
+	Channel         *string `json:"channel,omitempty"`          // verified only
+	DurationSeconds *int    `json:"duration_seconds,omitempty"` // verified only
 }
 
 // CoachExerciseVideoChange is one checked change.
@@ -68,7 +74,7 @@ type CoachExerciseVideoConfirmResponse struct {
 // PreviewCoachExerciseVideos checks form-video links. It writes nothing.
 //
 //	@Summary      Preview exercise form videos
-//	@Description  Checks 1 to 20 YouTube links, one per exercise. url null clears the video. start_seconds overrides a start time in the link. An exercise is shared, so the change applies to every athlete who does it. Does not write. One bad item fails the whole preview and names its index. The token lasts 15 minutes and works once.
+//	@Description  Checks 1 to 20 YouTube links, one per exercise. url null clears the video. start_seconds overrides a start time in the link. An exercise is shared, so the change applies to every athlete who does it. Does not write. One bad item fails the whole preview and names its index. When form video search is configured, each video is looked up: one that is missing, private, age-restricted or not embeddable, or a start past its end, is a bad item, and check has the title, channel and length. Otherwise check is unchecked with a reason. The token lasts 15 minutes and works once.
 //	@Tags         Coach
 //	@Accept       json
 //	@Produce      json
@@ -118,6 +124,11 @@ func (h *Handlers) PreviewCoachExerciseVideos(w http.ResponseWriter, r *http.Req
 		}
 		changes = append(changes, *change)
 	}
+	checks, at, problem := h.checkVideos(r, items, changes)
+	if problem != "" {
+		WriteValidationError(w, at, problem)
+		return
+	}
 	token, expires, err := h.issueExerciseGrant(exerciseGrant{userID: user.ID, athleteID: athlete.ID, videos: changes}, time.Now())
 	if err != nil {
 		log.Printf("api: preview exercise videos token: %v", err)
@@ -128,14 +139,13 @@ func (h *Handlers) PreviewCoachExerciseVideos(w http.ResponseWriter, r *http.Req
 		AppliesTo: videoAppliesTo, Items: make([]CoachExerciseVideoChange, 0, len(changes)),
 		PreviewToken: token, ExpiresAt: expires.In(userLocation(r)).Format(time.RFC3339),
 	}
-	for _, c := range changes {
+	for i, c := range changes {
 		row := CoachExerciseVideoChange{
 			ExerciseID: c.ExerciseID, ExerciseName: c.ExerciseName,
-			CurrentURL: c.CurrentURL(), NewURL: c.NewURL(), Action: c.Action,
+			CurrentURL: c.CurrentURL(), NewURL: c.NewURL(), Action: c.Action, Check: checks[i],
 		}
 		if c.Video != nil {
 			row.StartSeconds = c.Video.StartSeconds
-			row.Check = &CoachExerciseVideoCheck{Status: videoCheckUnchecked}
 		}
 		resp.Items = append(resp.Items, row)
 	}

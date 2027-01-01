@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '@/api/client'
-import { X } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import { PageHeader } from '@/components/PageHeader'
 import { QueryState } from '@/components/QueryState'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Field } from '@/components/Field'
 import { formVideoError } from '@/lib/video'
+import { FormVideoPicker } from '@/components/FormVideoPicker'
 import { Alert } from '@/components/ui/alert'
 
 export function EditExercise() {
@@ -40,6 +41,7 @@ export function EditExercise() {
   const [initialized, setInitialized] = useState(false)
   const [error, setError] = useState('')
   const [demoUrlError, setDemoUrlError] = useState('')
+  const [pickerOpen, setPickerOpen] = useState(false)
 
   if (exercise && !initialized) {
     setName(exercise.name)
@@ -131,6 +133,10 @@ export function EditExercise() {
           )}
         </Field>
 
+        <Button type="button" variant="outline" onClick={() => setPickerOpen(true)}>
+          <Search aria-hidden="true" /> Find form video
+        </Button>
+
         <div>
           <Label htmlFor="rest" >Rest Timer (seconds)</Label>
           <Input id="rest" type="number" value={restSeconds} onChange={e => setRestSeconds(e.target.value)} min={0} />
@@ -158,6 +164,15 @@ export function EditExercise() {
           </Button>
         </div>
       </form>
+
+      {/* Outside the form, so a search never submits it. */}
+      <FormVideoPicker
+        exerciseId={exerciseId}
+        exerciseName={exercise.name}
+        open={pickerOpen}
+        onOpenChange={setPickerOpen}
+        onPick={url => { setDemoUrl(url); setDemoUrlError('') }}
+      />
 
       <div className="mt-8">
         <ExerciseEquipmentSection exerciseId={exerciseId} />

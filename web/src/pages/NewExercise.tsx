@@ -79,7 +79,7 @@ export function NewExercise() {
           />
         </Field>
 
-        <Field label="Form video link" id="demoUrl" hint="A YouTube or Vimeo link. Every athlete who does this lift sees it." error={demoUrlError}>
+        <Field label="Form video link" id="demoUrl" hint="A YouTube or Vimeo link. Every athlete who does this lift sees it. To search YouTube, save first, then find a video." error={demoUrlError}>
           {control => (
             <Input {...control} type="text" inputMode="url" autoCapitalize="none" value={demoUrl} onChange={e => { setDemoUrl(e.target.value); setDemoUrlError('') }} placeholder="https://..." />
           )}

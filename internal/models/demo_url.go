@@ -165,3 +165,8 @@ func importDemoURL(raw *string) string {
 	}
 	return video.URL()
 }
+
+// YouTubeVideo is the form video for a known YouTube video id.
+func YouTubeVideo(id string, start int) DemoVideo {
+	return DemoVideo{provider: demoYouTube, ID: id, StartSeconds: start}
+}

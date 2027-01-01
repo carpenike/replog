@@ -46,4 +46,20 @@ describe('EditExercise form video link', () => {
     expect(field.getAttribute('aria-invalid')).toBe('true')
     expect(screen.queryByText('validation failed')).toBeNull()
   })
+
+  it('fills the link from the picker and saves nothing until the form is saved', async () => {
+    const update = vi.spyOn(api, 'updateExercise')
+    vi.spyOn(api, 'searchFormVideos').mockResolvedValue({
+      query: 'q', source: 'YouTube', returned: 1,
+      videos: [{ video_id: 'AAAAAAAAAA1', url: '', title: 'Sample', channel: 'Channel', duration_seconds: 60 }],
+    })
+    renderEdit()
+    fireEvent.click(await screen.findByRole('button', { name: 'Find form video' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Search' }))
+    fireEvent.click(await screen.findByText('Sample'))
+    fireEvent.click(screen.getByRole('button', { name: 'Use this video' }))
+    const field = await screen.findByLabelText<HTMLInputElement>('Form video link')
+    expect(field.value).toBe('https://www.youtube.com/watch?v=AAAAAAAAAA1')
+    expect(update).not.toHaveBeenCalled()
+  })
 })

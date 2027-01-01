@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseDemoVideo } from './video'
+import { formatClock, parseClock, parseDemoVideo } from './video'
 
 describe('parseDemoVideo', () => {
   it('embeds YouTube watch, short and youtu.be links with the no-cookie player', () => {
@@ -46,5 +46,18 @@ describe('parseDemoVideo', () => {
     expect(parseDemoVideo(null)).toBeNull()
     expect(parseDemoVideo('not a url')).toBeNull()
     expect(parseDemoVideo('javascript:alert(1)')).toBeNull()
+  })
+})
+
+describe('clock times', () => {
+  it('reads m:ss, h:mm:ss and seconds', () => {
+    for (const [text, seconds] of [['', 0], ['75', 75], ['1:15', 75], [' 0:05 ', 5], ['1:02:03', 3723], ['90:00', 5400]] as const) {
+      expect(parseClock(text)).toBe(seconds)
+    }
+    for (const text of ['soon', '1:75', '1:5', '-3', '1:2:3:4']) expect(parseClock(text)).toBeNull()
+  })
+
+  it('writes m:ss and h:mm:ss', () => {
+    expect([5, 75, 3723].map(formatClock)).toEqual(['0:05', '1:15', '1:02:03'])
   })
 })

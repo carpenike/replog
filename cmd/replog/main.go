@@ -34,6 +34,7 @@ import (
 	"github.com/carpenike/replog/internal/oidc"
 	"github.com/carpenike/replog/internal/push"
 	"github.com/carpenike/replog/internal/scheduler"
+	"github.com/carpenike/replog/internal/youtube"
 	frontend "github.com/carpenike/replog/web"
 )
 
@@ -261,6 +262,13 @@ func main() {
 		// URL answers 404 while it is set.
 		VideoSharingDisabled: os.Getenv("REPLOG_VIDEO_SHARING_DISABLED") == "true",
 	}
+	// Form video search (ADR 033). Logs only whether the key is set.
+	apiHandlers.YouTube = youtube.New(youtube.Config{APIKey: os.Getenv("REPLOG_YOUTUBE_API_KEY")})
+	if apiHandlers.YouTube.Configured() {
+		log.Printf("Form video search enabled")
+	} else {
+		log.Printf("Form video search disabled: REPLOG_YOUTUBE_API_KEY is not set")
+	}
 	if apiHandlers.VideoSharingDisabled {
 		log.Printf("Form-check video sharing disabled by REPLOG_VIDEO_SHARING_DISABLED")
 	}
@@ -392,6 +400,7 @@ func main() {
 			r.Get("/exercises", apiHandlers.ListExercises)
 			r.Post("/exercises", apiHandlers.CreateExercise)
 			r.Get("/exercises/{id}", apiHandlers.GetExercise)
+			r.Get("/exercises/{id}/form-videos", apiHandlers.SearchFormVideos)
 			r.Put("/exercises/{id}", apiHandlers.UpdateExercise)
 			r.Delete("/exercises/{id}", apiHandlers.DeleteExercise)
 
@@ -444,6 +453,7 @@ func main() {
 			r.Post("/athletes/{id}/coach/exercises/{exerciseID}/aliases/confirm", apiHandlers.ConfirmCoachExerciseAlias)
 			r.Post("/athletes/{id}/coach/exercises/{exerciseID}/rename/preview", apiHandlers.PreviewCoachExerciseRename)
 			r.Post("/athletes/{id}/coach/exercises/{exerciseID}/rename/confirm", apiHandlers.ConfirmCoachExerciseRename)
+			r.Get("/athletes/{id}/coach/exercises/{exerciseID}/form-videos", apiHandlers.SearchCoachFormVideos)
 			r.Post("/athletes/{id}/coach/exercise-videos/preview", apiHandlers.PreviewCoachExerciseVideos)
 			r.Post("/athletes/{id}/coach/exercise-videos/confirm", apiHandlers.ConfirmCoachExerciseVideos)
 			r.Post("/athletes/{id}/coach/programs/preview", apiHandlers.PreviewCoachProgram)
