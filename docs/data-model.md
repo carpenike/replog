@@ -511,7 +511,7 @@ erDiagram
 - `tier` is nullable — general lifts (squat, bench, deadlift) exist independent of the kids' tier system.
 - `form_notes` holds static coaching cues ("keep elbows tucked").
 - `rest_seconds` is the recommended rest between sets in seconds. NULL means use the app default (90s). Passed to the client-side rest timer after logging a set.
-- `demo_url` links to a video demonstrating proper form.
+- `demo_url` is the exercise's one form video, seen by every athlete who does it. The server stores a canonical link it builds itself: `https://www.youtube.com/watch?v=<id>`, with `&t=<n>s` when it starts later, or `https://vimeo.com/<id>`. Rows saved before ADR 033 may hold any string until the link is next changed.
 - `featured` marks exercises that appear on the featured lifts dashboard. Defaults to not featured.
 - `unilateral` (migration `0019`) is 1 when the movement is per side. Default 0. Aliases live in `exercise_aliases`. Primary muscles live in `exercise_muscles`.
 

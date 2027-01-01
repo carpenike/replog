@@ -73,7 +73,8 @@ type Handlers struct {
 	noteGrantOnce  sync.Once
 	noteGrantStore *noteGrantStore
 
-	// exerciseGrants holds one-time coach exercise alias and rename tokens.
+	// exerciseGrants holds one-time coach exercise alias, rename and form-video
+	// tokens.
 	// They are process-local, like note grants. Program-import and session
 	// backfill grants are rows in confirm_grants (ADR 030).
 	exerciseGrantOnce  sync.Once

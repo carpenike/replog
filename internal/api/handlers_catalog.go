@@ -113,11 +113,17 @@ func (h *Handlers) CatalogImportUpload(w http.ResponseWriter, r *http.Request) {
 	// Store in session.
 	h.Sessions.Put(r.Context(), "api_catalog_import", ms)
 
+	warnings := []ImportWarningItem{}
+	for _, w := range models.ValidateImportData(parsed) {
+		warnings = append(warnings, ImportWarningItem{Entity: w.Entity, Field: w.Field, Message: w.Message})
+	}
+
 	// Build response summary.
 	resp := map[string]any{
 		"exercises": len(ms.Exercises),
 		"equipment": len(ms.Equipment),
 		"programs":  len(ms.Programs),
+		"warnings":  warnings,
 	}
 	WriteJSON(w, http.StatusOK, resp)
 }

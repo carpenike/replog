@@ -13,6 +13,8 @@ import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Field } from '@/components/Field'
+import { formVideoError } from '@/lib/video'
 import { Alert } from '@/components/ui/alert'
 
 export function EditExercise() {
@@ -37,6 +39,7 @@ export function EditExercise() {
   const [featured, setFeatured] = useState(false)
   const [initialized, setInitialized] = useState(false)
   const [error, setError] = useState('')
+  const [demoUrlError, setDemoUrlError] = useState('')
 
   if (exercise && !initialized) {
     setName(exercise.name)
@@ -56,13 +59,16 @@ export function EditExercise() {
       rest_seconds: restSeconds ? parseInt(restSeconds) : undefined,
       featured,
     }),
+    meta: { skipGlobalError: true }, // the form shows every error itself
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['exercise', exerciseId] })
       queryClient.invalidateQueries({ queryKey: ['exercises'] })
       navigate(`/exercises/${exerciseId}`)
     },
     onError: (err) => {
-      setError(err instanceof ApiError ? err.message : 'Failed to update exercise')
+      const fieldError = formVideoError(err)
+      setDemoUrlError(fieldError)
+      setError(fieldError ? '' : err instanceof ApiError ? err.message : 'Failed to update exercise')
     },
   })
 
@@ -119,10 +125,11 @@ export function EditExercise() {
             />
         </div>
 
-        <div>
-          <Label htmlFor="demoUrl" >Demo URL</Label>
-          <Input id="demoUrl" type="url" value={demoUrl} onChange={e => setDemoUrl(e.target.value)} />
-        </div>
+        <Field label="Form video link" id="demoUrl" hint="A YouTube or Vimeo link. Every athlete who does this lift sees it." error={demoUrlError}>
+          {control => (
+            <Input {...control} type="text" inputMode="url" autoCapitalize="none" value={demoUrl} onChange={e => { setDemoUrl(e.target.value); setDemoUrlError('') }} placeholder="https://..." />
+          )}
+        </Field>
 
         <div>
           <Label htmlFor="rest" >Rest Timer (seconds)</Label>

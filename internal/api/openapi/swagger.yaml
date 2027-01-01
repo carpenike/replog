@@ -899,6 +899,9 @@ definitions:
         type: array
       created:
         type: boolean
+      demo_url:
+        description: form video, null when unset
+        type: string
       equipment:
         items:
           type: string
@@ -923,6 +926,72 @@ definitions:
       name:
         type: string
       reason:
+        type: string
+    type: object
+  api.CoachExerciseVideoChange:
+    properties:
+      action:
+        description: set, replace, clear, or unchanged
+        type: string
+      check:
+        allOf:
+        - $ref: '#/definitions/api.CoachExerciseVideoCheck'
+        description: null when the change clears the video
+      current_url:
+        type: string
+      exercise_id:
+        type: integer
+      exercise_name:
+        type: string
+      new_url:
+        type: string
+      start_seconds:
+        type: integer
+    type: object
+  api.CoachExerciseVideoCheck:
+    properties:
+      status:
+        description: 'unchecked: nobody has confirmed the video exists'
+        type: string
+    type: object
+  api.CoachExerciseVideoConfirmResponse:
+    properties:
+      applies_to:
+        description: all_athletes
+        type: string
+      exercises:
+        items:
+          $ref: '#/definitions/api.CoachExerciseResponse'
+        type: array
+    type: object
+  api.CoachExerciseVideoItem:
+    properties:
+      exercise_id:
+        type: integer
+      start_seconds:
+        type: integer
+      url:
+        type: string
+    type: object
+  api.CoachExerciseVideoPreviewRequest:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/api.CoachExerciseVideoItem'
+        type: array
+    type: object
+  api.CoachExerciseVideoPreviewResponse:
+    properties:
+      applies_to:
+        description: all_athletes
+        type: string
+      expires_at:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/api.CoachExerciseVideoChange'
+        type: array
+      preview_token:
         type: string
     type: object
   api.CoachGapFillRequest:
@@ -5233,6 +5302,94 @@ paths:
       summary: Athlete calendar month
       tags:
       - Workouts
+  /athletes/{id}/coach/exercise-videos/confirm:
+    post:
+      consumes:
+      - application/json
+      description: confirm must be true. Applies every previewed link in one transaction,
+        or none. Changes only the exercise's video link, for every athlete who does
+        it. 409 when a link changed after the preview.
+      parameters:
+      - description: Athlete ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Preview token
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/api.CoachExerciseConfirmRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.CoachExerciseVideoConfirmResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/api.APIError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/api.APIError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/api.APIError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/api.APIError'
+      summary: Set exercise form videos
+      tags:
+      - Coach
+  /athletes/{id}/coach/exercise-videos/preview:
+    post:
+      consumes:
+      - application/json
+      description: Checks 1 to 20 YouTube links, one per exercise. url null clears
+        the video. start_seconds overrides a start time in the link. An exercise is
+        shared, so the change applies to every athlete who does it. Does not write.
+        One bad item fails the whole preview and names its index. The token lasts
+        15 minutes and works once.
+      parameters:
+      - description: Athlete ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Links
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/api.CoachExerciseVideoPreviewRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.CoachExerciseVideoPreviewResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/api.APIError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/api.APIError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/api.APIError'
+      summary: Preview exercise form videos
+      tags:
+      - Coach
   /athletes/{id}/coach/exercises:
     get:
       description: Case-insensitive match on name or alias for an athlete this caller

@@ -29,6 +29,7 @@ type CoachExerciseResponse struct {
 	PrimaryMuscles []string `json:"primary_muscles"`
 	Unilateral     bool     `json:"unilateral"`
 	Notes          *string  `json:"notes"`
+	DemoURL        *string  `json:"demo_url"` // form video, null when unset
 	Created        bool     `json:"created"`
 }
 
@@ -713,7 +714,7 @@ func writeProgramError(w http.ResponseWriter, action string, err error) {
 func coachExerciseResponse(row models.CoachCatalogExercise, created bool) CoachExerciseResponse {
 	return CoachExerciseResponse{
 		ID: row.ID, Name: row.Name, Aliases: row.Aliases, Equipment: row.Equipment,
-		PrimaryMuscles: row.PrimaryMuscles, Unilateral: row.Unilateral, Notes: row.Notes, Created: created,
+		PrimaryMuscles: row.PrimaryMuscles, Unilateral: row.Unilateral, Notes: row.Notes, DemoURL: row.DemoURL, Created: created,
 	}
 }
 

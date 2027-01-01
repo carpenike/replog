@@ -36,3 +36,4 @@ Architecture Decision Records for RepLog.
 | [030](030-confirm-grants.md) | Confirm grants stored in SQLite | Accepted | 2026-12-01 |
 | [031](031-extended-weekly-cycles.md) | Weekly cycles count past their planned length | Accepted | 2026-12-30 |
 | [032](032-weight-suggestions.md) | Suggested weights from the last session | Accepted | 2026-12-30 |
+| [033](033-form-videos.md) | Form videos on exercises | Accepted | 2027-01-01 |

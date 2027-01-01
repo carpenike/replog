@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { api } from '@/api/client'
 import { ArrowRight, Loader2 } from 'lucide-react'
+import { ImportWarnings, type ImportWarning } from '@/components/ImportWarnings'
 import { PageHeader } from '@/components/PageHeader'
 import { Label } from '@/components/ui/label'
 import { FileUpload } from '@/components/FileUpload'
@@ -18,6 +19,7 @@ interface UploadResult {
   format: string
   exercises: MappingItem[]
   equipment?: MappingItem[]
+  warnings?: ImportWarning[]
 }
 interface ImportResult {
   workouts_created: number
@@ -125,6 +127,7 @@ export function ImportPage() {
             Found {mappings.length} exercise{mappings.length !== 1 ? 's' : ''} in your {uploadResult.format} file.
             Map them to existing exercises or create new ones.
           </p>
+          <ImportWarnings warnings={uploadResult.warnings} />
           <div className="space-y-3 mb-6">
             {mappings.map((m, i) => (
               <Card key={`${m.name}-${i}`} size="sm">

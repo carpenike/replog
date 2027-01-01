@@ -95,6 +95,16 @@ func ValidateImportData(pf *importers.ParsedFile) []ValidationWarning {
 		}
 	}
 
+	for _, ex := range pf.Exercises {
+		if ex.DemoURL != nil && strings.TrimSpace(*ex.DemoURL) != "" && importDemoURL(ex.DemoURL) == "" {
+			warnings = append(warnings, ValidationWarning{
+				Entity:  "exercise",
+				Field:   "demo_url",
+				Message: fmt.Sprintf("The video link for %s is not a YouTube or Vimeo video; the exercise imports without it", ex.Name),
+			})
+		}
+	}
+
 	return warnings
 }
 
@@ -151,9 +161,7 @@ func ExecuteImport(ctx context.Context, db *sql.DB, athleteID, coachID int64, ms
 				if pe.FormNotes != nil {
 					formNotes = *pe.FormNotes
 				}
-				if pe.DemoURL != nil {
-					demoURL = *pe.DemoURL
-				}
+				demoURL = importDemoURL(pe.DemoURL)
 				if pe.RestSeconds != nil {
 					restSeconds = *pe.RestSeconds
 				}
@@ -806,16 +814,13 @@ func ExecuteCatalogImport(ctx context.Context, db *sql.DB, ms *importers.Mapping
 
 		tier := ""
 		formNotes := ""
-		demoURL := ""
+		demoURL := importDemoURL(pe.DemoURL)
 		restSeconds := 0
 		if pe.Tier != nil {
 			tier = *pe.Tier
 		}
 		if pe.FormNotes != nil {
 			formNotes = *pe.FormNotes
-		}
-		if pe.DemoURL != nil {
-			demoURL = *pe.DemoURL
 		}
 		if pe.RestSeconds != nil {
 			restSeconds = *pe.RestSeconds

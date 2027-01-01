@@ -444,6 +444,8 @@ func main() {
 			r.Post("/athletes/{id}/coach/exercises/{exerciseID}/aliases/confirm", apiHandlers.ConfirmCoachExerciseAlias)
 			r.Post("/athletes/{id}/coach/exercises/{exerciseID}/rename/preview", apiHandlers.PreviewCoachExerciseRename)
 			r.Post("/athletes/{id}/coach/exercises/{exerciseID}/rename/confirm", apiHandlers.ConfirmCoachExerciseRename)
+			r.Post("/athletes/{id}/coach/exercise-videos/preview", apiHandlers.PreviewCoachExerciseVideos)
+			r.Post("/athletes/{id}/coach/exercise-videos/confirm", apiHandlers.ConfirmCoachExerciseVideos)
 			r.Post("/athletes/{id}/coach/programs/preview", apiHandlers.PreviewCoachProgram)
 			r.Post("/athletes/{id}/coach/programs/import", apiHandlers.ImportCoachProgram)
 			r.Get("/athletes/{id}/coach/programs", apiHandlers.ListCoachPrograms)

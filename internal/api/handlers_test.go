@@ -167,6 +167,8 @@ func setupTest(t *testing.T) *testEnv {
 			r.Post("/athletes/{id}/coach/exercises/{exerciseID}/aliases/confirm", h.ConfirmCoachExerciseAlias)
 			r.Post("/athletes/{id}/coach/exercises/{exerciseID}/rename/preview", h.PreviewCoachExerciseRename)
 			r.Post("/athletes/{id}/coach/exercises/{exerciseID}/rename/confirm", h.ConfirmCoachExerciseRename)
+			r.Post("/athletes/{id}/coach/exercise-videos/preview", h.PreviewCoachExerciseVideos)
+			r.Post("/athletes/{id}/coach/exercise-videos/confirm", h.ConfirmCoachExerciseVideos)
 			r.Post("/athletes/{id}/coach/programs/preview", h.PreviewCoachProgram)
 			r.Post("/athletes/{id}/coach/programs/import", h.ImportCoachProgram)
 			r.Get("/athletes/{id}/coach/programs", h.ListCoachPrograms)

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { ApiError } from '@/api/client'
 import { Loader2 } from 'lucide-react'
+import { ImportWarnings, type ImportWarning } from '@/components/ImportWarnings'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -28,7 +29,7 @@ export function CatalogAdmin() {
         headers: { 'Accept': 'application/json' },
       })
       if (!res.ok) throw new ApiError((await res.json()).error ?? 'Upload failed', res.status)
-      return res.json() as Promise<{ exercises: number; equipment: number; programs: number }>
+      return res.json() as Promise<{ exercises: number; equipment: number; programs: number; warnings?: ImportWarning[] }>
     },
   })
   const executeMutation = useMutation({
@@ -122,6 +123,7 @@ export function CatalogAdmin() {
             </div>
             </CardContent>
           </Card>
+          <ImportWarnings warnings={uploadMutation.data.warnings} />
           <div className="flex gap-3">
             <Button onClick={() => executeMutation.mutate()}
               disabled={executeMutation.isPending}

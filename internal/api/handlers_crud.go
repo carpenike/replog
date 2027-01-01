@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/carpenike/replog/internal/middleware"
 	"github.com/carpenike/replog/internal/models"
@@ -191,6 +192,12 @@ func (h *Handlers) CreateExercise(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var err error
+	if req.DemoURL, err = canonicalDemoURL(req.DemoURL, ""); err != nil {
+		WriteValidationError(w, "demo_url", inputMessage(err))
+		return
+	}
+
 	exercise, err := models.CreateExercise(r.Context(), h.DB, req.Name, req.Tier, req.FormNotes, req.DemoURL, req.RestSeconds, req.Featured)
 	if errors.Is(err, models.ErrDuplicateExerciseName) {
 		WriteError(w, http.StatusConflict, "an exercise already uses this name or alias")
@@ -242,6 +249,21 @@ func (h *Handlers) UpdateExercise(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	current, err := models.GetExerciseByID(r.Context(), h.DB, id)
+	if errors.Is(err, models.ErrNotFound) {
+		WriteError(w, http.StatusNotFound, "exercise not found")
+		return
+	}
+	if err != nil {
+		log.Printf("api: get exercise %d for update: %v", id, err)
+		WriteError(w, http.StatusInternalServerError, "failed to update exercise")
+		return
+	}
+	if req.DemoURL, err = canonicalDemoURL(req.DemoURL, current.DemoURL.String); err != nil {
+		WriteValidationError(w, "demo_url", inputMessage(err))
+		return
+	}
+
 	exercise, err := models.UpdateExercise(r.Context(), h.DB, id, req.Name, req.Tier, req.FormNotes, req.DemoURL, req.RestSeconds, req.Featured)
 	if errors.Is(err, models.ErrNotFound) {
 		WriteError(w, http.StatusNotFound, "exercise not found")
@@ -258,6 +280,29 @@ func (h *Handlers) UpdateExercise(w http.ResponseWriter, r *http.Request) {
 	}
 
 	WriteJSON(w, http.StatusOK, ExerciseFromModel(exercise))
+}
+
+// canonicalDemoURL is the form-video link to store. A value equal to the
+// stored one passes through, so an old link does not block editing the rest
+// of the exercise. Anything new must parse. Empty clears it.
+func canonicalDemoURL(raw, stored string) (string, error) {
+	if raw == stored {
+		return raw, nil
+	}
+	if strings.TrimSpace(raw) == "" {
+		return "", nil
+	}
+	video, err := models.ParseDemoURL(raw)
+	if err != nil {
+		return "", err
+	}
+	return video.URL(), nil
+}
+
+// inputMessage is err's text without the "invalid input" prefix, for a
+// field-level validation message.
+func inputMessage(err error) string {
+	return strings.TrimPrefix(err.Error(), models.ErrInvalidInput.Error()+": ")
 }
 
 // DeleteExercise deletes an exercise. Coach or admin only.

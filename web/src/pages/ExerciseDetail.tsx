@@ -7,6 +7,7 @@ import { QueryState } from '@/components/QueryState'
 import { EmptyState } from '@/components/ui'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { parseDemoVideo } from '@/lib/video'
 
 export function ExerciseDetail() {
   const { id } = useParams<{ id: string }>()
@@ -18,6 +19,7 @@ export function ExerciseDetail() {
     enabled: !isNaN(exerciseId),
   })
   const exercise = query.data
+  const video = parseDemoVideo(exercise?.demo_url)
 
   return (
     <div>
@@ -68,20 +70,20 @@ export function ExerciseDetail() {
               </Card>
             )}
 
-            {exercise.demo_url && (
+            {video && (
               <Card className="md:col-span-2">
                 <CardContent>
-                  <h2 className="text-sm font-medium text-muted-foreground mb-1">Demo Video</h2>
-                  <a href={exercise.demo_url} target="_blank" rel="noopener noreferrer"
+                  <h2 className="text-sm font-medium text-muted-foreground mb-1">Form video</h2>
+                  <a href={video.url} target="_blank" rel="noopener noreferrer"
                     className="text-primary hover:text-primary/80 text-sm break-all">
-                    {exercise.demo_url}
+                    {video.url}
                   </a>
                 </CardContent>
               </Card>
             )}
-            {!exercise.tier && !exercise.rest_seconds && !exercise.form_notes && !exercise.demo_url && (
+            {!exercise.tier && !exercise.rest_seconds && !exercise.form_notes && !video && (
               <div className="md:col-span-2">
-                <EmptyState icon="📝" title="No details yet" description="Add form cues, a demo video or a rest time." action="Edit exercise" actionTo={`/exercises/${exerciseId}/edit`} />
+                <EmptyState icon="📝" title="No details yet" description="Add form cues, a form video or a rest time." action="Edit exercise" actionTo={`/exercises/${exerciseId}/edit`} />
               </div>
             )}
           </div>

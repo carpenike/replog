@@ -177,6 +177,8 @@ load-bearing ones:
 - **ADR 014** — per-account login lockout (5 fails / 15 min, sliding window).
 - **ADR 032** — suggested weights, only where the coach's program states
   double progression. Advice the athlete taps to use; never stored.
+- **ADR 033** — one form video per exercise, seen by every athlete. Links are
+  parsed and rebuilt (`internal/models/demo_url.go`), never fetched.
 
 ## Database schema
 
