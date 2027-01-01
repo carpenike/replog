@@ -40,7 +40,11 @@ restart between preview and confirm means previewing again.
 serves the web picker, for a coach or admin session, and
 `GET /athletes/{id}/coach/exercises/{exerciseID}/form-videos` serves coach
 agents, behind the coach write gate so an athlete can't spend the quota. Both
-return up to five videos in YouTube's order. RepLog does not score them.
+return up to ten videos in YouTube's order, each with its view count and upload
+date. RepLog does not score them. In the picker a coach may reorder the results
+by a fact YouTube supplies (views, length or upload date); the default is still
+YouTube's order. That happens in the browser on the results already loaded,
+because asking YouTube for another order would spend another search.
 
 - `internal/youtube` calls one fixed host and follows no redirect. The key
   (`REPLOG_YOUTUBE_API_KEY`, optional) goes in a header, because Go's URL
@@ -52,7 +56,7 @@ return up to five videos in YouTube's order. RepLog does not score them.
   not requested. None of it is stored: Google limits how long API data may be
   kept, so only the chosen link reaches the database.
 - Google allows about 100 searches a day. Searches run on a button press, are
-  remembered for 24 hours, and are limited to 10 a minute per user. When the
+  remembered for 24 hours (in memory only), and are limited to 10 a minute per user. When the
   quota is spent, RepLog stops calling until midnight Pacific and answers 429
   with that time. No key, a refused key and no answer are each a 503 that says
   so, never an empty list.

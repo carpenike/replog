@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import userEvent from '@testing-library/user-event'
 import { api, ApiError } from '@/api/client'
 import type { FormVideo } from '@/api/schemas'
 import { FormVideoPicker } from './FormVideoPicker'
@@ -8,6 +9,7 @@ import { FormVideoPicker } from './FormVideoPicker'
 const video: FormVideo = {
   video_id: 'AAAAAAAAAA1', url: 'https://www.youtube.com/watch?v=AAAAAAAAAA1',
   title: '<b>Squat</b> setup', channel: 'Sample Channel', duration_seconds: 100,
+  view_count: null, published_at: null,
 }
 
 function renderPicker() {
@@ -59,6 +61,82 @@ describe('FormVideoPicker', () => {
     fireEvent.click(use)
     expect(onPick).toHaveBeenCalledExactlyOnceWith('https://www.youtube.com/watch?v=AAAAAAAAAA1&t=75s')
     expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('sorts the loaded results without asking again', async () => {
+    const row = (n: number, title: string, rest: Partial<FormVideo>): FormVideo =>
+      ({ ...video, video_id: `AAAAAAAAAA${n}`, title, ...rest })
+    const search = vi.spyOn(api, 'searchFormVideos').mockResolvedValue(answer([
+      row(1, 'Long', { duration_seconds: 300, view_count: 50 }),
+      row(2, 'Popular', { duration_seconds: 200, view_count: 1_234_567, published_at: '2021-03-04T05:06:07Z' }),
+      row(3, 'Short', { duration_seconds: 100 }),
+    ]))
+    const { onPick } = renderPicker()
+    const titles = () => screen.getAllByRole('listitem').map(li => li.textContent?.match(/Long|Popular|Short/)?.[0]).join(' ')
+    const picker = () => screen.getByRole('combobox', { name: 'Sort these results' })
+    const sortBy = async (name: string) => {
+      await userEvent.click(picker())
+      await userEvent.click(await screen.findByRole('option', { name }))
+    }
+    await userEvent.click(await screen.findByRole('button', { name: 'Search' }))
+    await screen.findByText('Popular')
+    expect(picker().textContent).toContain('Best match')
+    expect(titles()).toBe('Long Popular Short')
+    expect(screen.getByText(/1\.2M views · Mar 2021/)).toBeTruthy()
+    expect(screen.queryByText(/0 views$/)?.textContent).toBe(' · 50 views') // none for the unknown one
+
+    await sortBy('Newest')
+    expect(titles()).toBe('Popular Long Short')
+    await sortBy('Most viewed')
+    expect(titles()).toBe('Popular Long Short')
+    await sortBy('Shortest')
+    expect(titles()).toBe('Short Popular Long')
+
+    // The row that moved, not the one that was there.
+    await userEvent.click(screen.getByText('Short'))
+    await userEvent.click(screen.getByRole('button', { name: 'Back to results' }))
+    expect(picker().textContent).toContain('Shortest')
+    expect(titles()).toBe('Short Popular Long')
+    expect(search).toHaveBeenCalledTimes(1)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    await screen.findByText('Short')
+    expect(titles()).toBe('Short Popular Long')
+    await sortBy('Best match')
+    expect(titles()).toBe('Long Popular Short')
+    expect(search).toHaveBeenCalledTimes(2)
+    await sortBy('Shortest')
+    await userEvent.click(screen.getByText('Short'))
+    await userEvent.click(screen.getByRole('button', { name: 'Use this video' }))
+    expect(onPick).toHaveBeenCalledExactlyOnceWith('https://www.youtube.com/watch?v=AAAAAAAAAA3')
+  })
+
+  it('goes back to best match when the sheet closes', async () => {
+    vi.spyOn(api, 'searchFormVideos').mockResolvedValue(answer([video, { ...video, video_id: 'AAAAAAAAAA2', title: 'Other' }]))
+    const sheet = (open: boolean) => (
+      <QueryClientProvider client={new QueryClient()}>
+        <FormVideoPicker exerciseId={4} exerciseName="Back Squat" open={open} onOpenChange={() => {}} onPick={() => {}} />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(sheet(true))
+    const find = async () => {
+      await userEvent.click(await screen.findByRole('button', { name: 'Search' }))
+      return screen.findByRole('combobox', { name: 'Sort these results' })
+    }
+    await userEvent.click(await find())
+    await userEvent.click(await screen.findByRole('option', { name: 'Newest' }))
+    rerender(sheet(false))
+    rerender(sheet(true))
+    expect((await find()).textContent).toContain('Best match')
+  })
+
+  it('offers no sort for one result', async () => {
+    vi.spyOn(api, 'searchFormVideos').mockResolvedValue(answer([video]))
+    renderPicker()
+    fireEvent.click(await screen.findByRole('button', { name: 'Search' }))
+    await screen.findByText(video.title)
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.queryByText(/views/)).toBeNull()
   })
 
   it('credits YouTube with its terms and the privacy policy', async () => {

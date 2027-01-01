@@ -57,6 +57,22 @@ func TestFormVideoSearch(t *testing.T) {
 	if got.Query != "Back Squat proper form" || got.Source != "YouTube" || got.Returned != 1 || len(got.Videos) != 1 || got.Videos[0] != want {
 		t.Fatalf("got %+v", got)
 	}
+	if body := rr.Body.String(); !strings.Contains(body, `"view_count":null`) || !strings.Contains(body, `"published_at":null`) {
+		t.Fatalf("unknown facts must be null: %s", body)
+	}
+
+	// Both routes give the facts when YouTube does.
+	yt.videos = strings.NewReplacer(`"snippet":{`, `"snippet":{"publishedAt":"2021-03-04T05:06:07Z",`, `"status":`, `"statistics":{"viewCount":"1234567"},"status":`).Replace(fakeVideoRow)
+	for _, rr := range []*httptest.ResponseRecorder{
+		fx.env.do(t, "GET", web+"?q=with+facts", "", cookies),
+		fx.env.serveBearer(t, "GET", coach+"?q=with+facts", fx.token, "", nil),
+	} {
+		requireStatus(t, rr, http.StatusOK)
+		if body := rr.Body.String(); !strings.Contains(body, `"view_count":1234567`) || !strings.Contains(body, `"published_at":"2021-03-04T05:06:07Z"`) {
+			t.Fatalf("facts missing: %s", body)
+		}
+	}
+	yt.searches = yt.searches[:1]
 
 	requireStatus(t, fx.env.serveBearer(t, "GET", coach+"?q="+url.QueryEscape("high bar squat"), fx.token, "", nil), http.StatusOK)
 	if len(yt.searches) != 2 {

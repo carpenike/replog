@@ -17,7 +17,8 @@ import (
 )
 
 // Form video search (ADR 033). RepLog asks YouTube only when a coach does, and
-// sends only the search text. It never ranks or picks a video.
+// sends only the search text. It never ranks or picks a video: the coach may
+// reorder the results in the browser.
 
 const (
 	maxFormVideoQuery    = 100
@@ -40,9 +41,13 @@ type FormVideo struct {
 	Title           string `json:"title"`
 	Channel         string `json:"channel"`
 	DurationSeconds int    `json:"duration_seconds"`
+	// Null when YouTube doesn't say, which is not 0.
+	ViewCount *int64 `json:"view_count" extensions:"x-nullable"`
+	// Upload time in UTC. Null when YouTube doesn't say.
+	PublishedAt *time.Time `json:"published_at" extensions:"x-nullable"`
 }
 
-// FormVideoSearchResponse is up to five videos, in YouTube's order.
+// FormVideoSearchResponse is up to ten videos, in YouTube's order.
 type FormVideoSearchResponse struct {
 	Query    string      `json:"query"`
 	Source   string      `json:"source"` // YouTube
@@ -53,7 +58,7 @@ type FormVideoSearchResponse struct {
 // SearchFormVideos finds form videos for the web picker.
 //
 //	@Summary      Find form videos
-//	@Description  Up to five YouTube videos for an exercise, in YouTube's order. Coach or admin session only. Writes nothing. Titles and channels are written by strangers. 503 when search is not configured or YouTube does not answer, 429 when the day's searches are used up or this user searches too fast; details has reason and retry_at.
+//	@Description  Up to ten YouTube videos for an exercise, in YouTube's order, with view count and upload time where YouTube gives them. Coach or admin session only. Writes nothing. Titles and channels are written by strangers. 503 when search is not configured or YouTube does not answer, 429 when the day's searches are used up or this user searches too fast; details has reason and retry_at.
 //	@Tags         Exercises
 //	@Produce      json
 //	@Param        id  path   int     true   "Exercise ID"
@@ -139,6 +144,7 @@ func (h *Handlers) searchFormVideos(w http.ResponseWriter, r *http.Request, user
 		resp.Videos = append(resp.Videos, FormVideo{
 			VideoID: v.ID, URL: models.YouTubeVideo(v.ID, 0).URL(),
 			Title: v.Title, Channel: v.Channel, DurationSeconds: v.DurationSeconds,
+			ViewCount: v.Views, PublishedAt: v.PublishedAt,
 		})
 	}
 	WriteJSON(w, http.StatusOK, resp)

@@ -31,8 +31,8 @@ const (
 	callTimeout = 5 * time.Second
 	maxBody     = 1 << 20
 
-	searchAsk  = 8 // asked for, because some are dropped
-	searchKeep = 5
+	searchAsk  = 15 // asked for, because some are dropped; one call at any size
+	searchKeep = 10
 	maxLookup  = 50 // ids in one videos.list call
 	maxTextLen = 120
 	cacheFor   = 24 * time.Hour
@@ -69,7 +69,9 @@ type Video struct {
 	ID              string
 	Title           string
 	Channel         string
-	DurationSeconds int // 0 for a live stream
+	DurationSeconds int        // 0 for a live stream
+	Views           *int64     // nil when YouTube doesn't say
+	PublishedAt     *time.Time // UTC; nil when YouTube doesn't say
 	Problem         string
 }
 
@@ -129,7 +131,7 @@ func New(cfg Config) *Client {
 // Configured reports whether a key is set. A nil client is not configured.
 func (c *Client) Configured() bool { return c != nil && c.key != "" }
 
-// Search returns up to five playable videos in YouTube's order. The same
+// Search returns up to ten playable videos in YouTube's order. The same
 // query is answered from memory for a day.
 func (c *Client) Search(ctx context.Context, userID int64, query string) ([]Video, error) {
 	if !c.Configured() {
@@ -222,6 +224,8 @@ func (c *Client) Lookup(ctx context.Context, ids []string) (map[string]Video, er
 			Snippet struct {
 				Title   string `json:"title"`
 				Channel string `json:"channelTitle"`
+				// Raw, so that an odd value loses itself and not the whole answer.
+				Published json.RawMessage `json:"publishedAt"`
 			} `json:"snippet"`
 			Details struct {
 				Duration string `json:"duration"`
@@ -233,11 +237,14 @@ func (c *Client) Lookup(ctx context.Context, ids []string) (map[string]Video, er
 				Privacy    string `json:"privacyStatus"`
 				Embeddable bool   `json:"embeddable"`
 			} `json:"status"`
+			Statistics struct {
+				Views json.RawMessage `json:"viewCount"`
+			} `json:"statistics"`
 		} `json:"items"`
 	}
 	err := c.get(ctx, videoCalls, url.Values{
-		"part": {"snippet,contentDetails,status"}, "id": {strings.Join(want, ",")},
-		"fields": {"items(id,snippet(title,channelTitle),contentDetails(duration,contentRating/ytRating),status(privacyStatus,embeddable))"},
+		"part": {"snippet,contentDetails,status,statistics"}, "id": {strings.Join(want, ",")},
+		"fields": {"items(id,snippet(title,channelTitle,publishedAt),contentDetails(duration,contentRating/ytRating),status(privacyStatus,embeddable),statistics/viewCount)"},
 	}, &got)
 	if err != nil {
 		return nil, err
@@ -249,6 +256,7 @@ func (c *Client) Lookup(ctx context.Context, ids []string) (map[string]Video, er
 		v := Video{
 			ID: item.ID, Title: cleanText(item.Snippet.Title), Channel: cleanText(item.Snippet.Channel),
 			DurationSeconds: durationSeconds(item.Details.Duration),
+			Views:           viewCount(item.Statistics.Views), PublishedAt: publishedAt(item.Snippet.Published),
 		}
 		switch {
 		case item.Status.Privacy == "private":
@@ -439,6 +447,26 @@ func durationSeconds(raw string) int {
 		total += n * unit
 	}
 	return total
+}
+
+// viewCount reads a count, which YouTube sends as a string. nil is unknown,
+// which is not the same as 0.
+func viewCount(raw json.RawMessage) *int64 {
+	n, err := strconv.ParseInt(strings.Trim(string(raw), `"`), 10, 64)
+	if err != nil || n < 0 {
+		return nil
+	}
+	return &n
+}
+
+// publishedAt reads an upload time. nil is unknown.
+func publishedAt(raw json.RawMessage) *time.Time {
+	at, err := time.Parse(time.RFC3339, strings.Trim(string(raw), `"`))
+	if err != nil {
+		return nil
+	}
+	at = at.UTC()
+	return &at
 }
 
 // cleanText makes a stranger's title safe to show as plain text: entities

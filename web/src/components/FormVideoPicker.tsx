@@ -8,6 +8,8 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Field } from '@/components/Field'
+import { EnumSelect } from '@/components/EnumSelect'
+import { FORM_VIDEO_SORTS, formVideoFacts, sortFormVideos, type FormVideoSort } from '@/lib/formVideoSort'
 import { formatClock, parseClock, youtubeEmbedUrl, youtubeWatchUrl } from '@/lib/video'
 
 const QUERY_MAX = 100
@@ -58,6 +60,8 @@ export function FormVideoPicker({ open, onOpenChange, ...rest }: FormVideoPicker
 function PickerBody({ exerciseId, exerciseName, onPick, onDone }: Omit<FormVideoPickerProps, 'open' | 'onOpenChange'> & { onDone: () => void }) {
   const [query, setQuery] = useState(`${exerciseName} proper form`.slice(0, QUERY_MAX))
   const [chosen, setChosen] = useState<FormVideo | null>(null)
+  // Lives as long as the sheet is open, through a played result or a new search.
+  const [sort, setSort] = useState<FormVideoSort>('match')
   // Runs on the button only, never while typing: searches are limited.
   const search = useMutation({
     mutationFn: (q: string) => api.searchFormVideos(exerciseId, q),
@@ -88,9 +92,14 @@ function PickerBody({ exerciseId, exerciseName, onPick, onDone }: Omit<FormVideo
           <p className="text-sm text-muted-foreground">No videos found. Try other words, or paste a link.</p>
         )}
       </div>
+      {search.isSuccess && videos && videos.length > 1 && (
+        <Field label="Sort these results">
+          {({ id }) => <EnumSelect id={id} value={sort} onChange={value => setSort(value as FormVideoSort)} options={FORM_VIDEO_SORTS} />}
+        </Field>
+      )}
       {search.isSuccess && videos && videos.length > 0 && (
         <ul className="divide-y divide-border">
-          {videos.map(v => (
+          {sortFormVideos(videos, sort).map(v => (
             <li key={v.video_id}>
               <button
                 type="button"
@@ -100,7 +109,7 @@ function PickerBody({ exerciseId, exerciseName, onPick, onDone }: Omit<FormVideo
                 <Play className="size-5 shrink-0 text-primary" aria-hidden="true" />
                 <span className="min-w-0 flex-1">
                   <span className="line-clamp-2 text-sm font-medium break-words">{v.title}</span>
-                  <span className="block truncate text-xs text-muted-foreground">{v.channel}</span>
+                  <ResultFacts video={v} />
                 </span>
                 <span className="text-xs text-muted-foreground tabular-nums">{formatClock(v.duration_seconds)}</span>
               </button>
@@ -110,6 +119,17 @@ function PickerBody({ exerciseId, exerciseName, onPick, onDone }: Omit<FormVideo
       )}
       <Attribution />
     </div>
+  )
+}
+
+/** Channel, views and upload month on one line. A long channel gives way first. */
+function ResultFacts({ video }: { video: FormVideo }) {
+  const facts = formVideoFacts(video)
+  return (
+    <span className="flex text-xs text-muted-foreground">
+      <span className="truncate">{video.channel}</span>
+      {facts && <span className="shrink-0 whitespace-pre">{video.channel && ' · '}{facts}</span>}
+    </span>
   )
 }
 
